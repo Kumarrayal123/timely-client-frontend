@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply antialiased;
+  }
+
+  body {
+    @apply text-sm antialiased text-gray-800 bg-gray-50;
+  }
+
+  /* Headings */
+  h1 {
+    @apply text-2xl font-semibold;
+  }
+
+  h2 {
+    @apply text-xl font-semibold;
+  }
+
+  h3 {
+    @apply text-lg font-medium;
+  }
+
+  h4,
+  h5,
+  h6 {
+    @apply text-base font-medium;
+  }
+
+  /* Paragraph */
+  p {
+    @apply text-sm;
+  }
+
+  /* Tables */
+  table {
+    @apply text-xs;
+  }
+
+  th {
+    @apply text-xs font-semibold text-white uppercase;
+  }
+
+  td {
+    @apply text-xs text-gray-800;
+  }
+
+  /* Forms */
+  input,
+  select,
+  textarea {
+    @apply text-xs;
+  }
+
+  label {
+    @apply text-xs font-medium text-gray-700;
+  }
+
+  /* Buttons */
+  button {
+    @apply text-xs font-medium;
+  }
+}
+
+/* ========== POPUP OVERLAY STYLES - ADD THIS AT THE END ========== */
+/* All popup overlays - transparent background with blur */
+.fixed.inset-0.z-50.flex.items-center.justify-center {
+  background-color: rgba(0, 0, 0, 0.5) !important;
+  backdrop-filter: blur(4px) !important;
+}
+
+/* Inner white card should stay white */
+.fixed.inset-0.z-50.flex.items-center.justify-center > div {
+  background-color: white !important;
+  border-radius: 0.5rem !important;
+}
