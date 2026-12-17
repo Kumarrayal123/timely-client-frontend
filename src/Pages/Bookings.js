@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
+import api from "../utils/api";
 import { API_BASE_URL } from "../config";
 import {
   FaSearch, FaCalendarAlt, FaClock, FaUserMd, FaStethoscope, FaTimes,
@@ -1858,7 +1859,7 @@ const handleSavePrescription = async () => {
     if (existingService) { handleAddClinicServiceItem(existingService); return; }
 
     try {
-      const res = await axios.post(`${API_BASE_URL}/services/addservice`, { name, price: parseFloat(price), description: "" });
+      const res = await api.post(`/services/addservice`, { name, price: parseFloat(price), description: "" });
       if (res?.data?.success) {
         const newService = res.data.data;
         await fetchServices();
@@ -2027,7 +2028,7 @@ const handleSavePrescription = async () => {
         categoryPayment,
       };
 
-      const res = await axios.put(`${API_BASE_URL}/appointment-slots/updateop/${booking._id}`, payload);
+      const res = await api.put(`/appointment-slots/updateop/${booking._id}`, payload);
       if (res?.data?.success) {
         showToast(`✅ Services updated! ${clinicServicesList.length} clinic service${clinicServicesList.length !== 1 ? "s" : ""}.`, "success");
         setShowClinicServicesModal(false);
@@ -2288,7 +2289,7 @@ const handleSavePrescription = async () => {
         categoryPayment: finalCategoryPayment, // ✅ Safe payload
       };
 
-      const res = await axios.put(`${API_BASE_URL}/appointment-slots/updateop/${booking._id}`, payload);
+      const res = await api.put(`/appointment-slots/updateop/${booking._id}`, payload);
       if (res?.data?.success) {
         showToast(`✅ Lab items updated! Total: ₹${Math.round(labTotal)} (${labItems.length} item${labItems.length !== 1 ? "s" : ""})`, "success");
         setShowLabItemsModal(false);
@@ -2525,7 +2526,7 @@ const handleSavePrescription = async () => {
         categoryPayment: finalCategoryPayment, // ✅ Safe payload
       };
 
-      const res = await axios.put(`${API_BASE_URL}/appointment-slots/updateop/${booking._id}`, payload);
+      const res = await api.put(`/appointment-slots/updateop/${booking._id}`, payload);
       if (res?.data?.success) {
         showToast(`✅ Pharmacy items updated! Total: ₹${Math.round(medicineTotal)} (${medicineItems.length} item${medicineItems.length !== 1 ? "s" : ""})`, "success");
         setShowPharmacyItemsModal(false);
@@ -2665,7 +2666,7 @@ const handleSavePrescription = async () => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await axios.get(`${API_BASE_URL}/appointment-slots/getonlinebookings?${buildBookingParams({ extra: { unpaged: "true" } }).toString()}`);
+        const res = await api.get(`/appointment-slots/getonlinebookings?${buildBookingParams({ extra: { unpaged: "true" } }).toString()}`);
         if (cancelled) return;
         const list = (res.data?.bookings || res.data?.data || []).map(transformBooking);
         list.sort((a, b) => new Date(b.createdAt || b.bookedAt || 0) - new Date(a.createdAt || a.bookedAt || 0));
@@ -2798,7 +2799,7 @@ const handleSavePrescription = async () => {
   const fetchFilterOptions = async () => {
     try {
       // ✅ ab poori bookings nahi, sirf unique Doctors / Referred By / Booked By aate hain (bahut halka)
-      const res = await axios.get(`${API_BASE_URL}/appointment-slots/getonlinebookings?options=true`);
+      const res = await api.get(`/appointment-slots/getonlinebookings?options=true`);
       const slim = Array.isArray(res.data?.options) ? res.data.options : [];
       setFilterOptionsSource(isDoctorUser ? slim.filter((x) => isOwnDoctorBooking(x.doctorName)) : slim);
     } catch (error) {
@@ -3062,7 +3063,7 @@ const handleSavePrescription = async () => {
   const loadBookingSummary = async () => {
     try {
       const params = buildBookingParams({ extra: { summary: "true" } });
-      const res = await axios.get(`${API_BASE_URL}/appointment-slots/getonlinebookings?${params.toString()}`);
+      const res = await api.get(`/appointment-slots/getonlinebookings?${params.toString()}`);
       return res.data?.success ? res.data : null;
     } catch (error) {
       console.error("Error fetching booking summary:", error);
@@ -3090,7 +3091,7 @@ const handleSavePrescription = async () => {
       // 🩺 Doctor login: poori list (pehle jaisa) - client side filter + pagination
       if (isDoctorUser) {
         const params = buildBookingParams({ extra: { unpaged: "true" } });
-        const res = await axios.get(`${API_BASE_URL}/appointment-slots/getonlinebookings?${params.toString()}`);
+        const res = await api.get(`/appointment-slots/getonlinebookings?${params.toString()}`);
         if (reqId !== pageReqRef.current) return;
         let list = [];
         if (res.data?.success) list = res.data.bookings || res.data.data || [];
@@ -3107,7 +3108,7 @@ const handleSavePrescription = async () => {
       if (summary && !silent) { setBackendStats(null); setCategoryBreakdown(null); setCategoryRevenueServer(null); }
 
       const params = buildBookingParams({ narrow: true, extra: { page: currentPage, limit: itemsPerPage } });
-      const res = await axios.get(`${API_BASE_URL}/appointment-slots/getonlinebookings?${params.toString()}`);
+      const res = await api.get(`/appointment-slots/getonlinebookings?${params.toString()}`);
       const summaryData = summaryPromise ? await summaryPromise : null;
       if (reqId !== pageReqRef.current) return; // user ne tab tak aur filter/page badal diya
       if (summaryData) { summaryReqRef.current++; applyBookingSummary(summaryData); }
@@ -3154,7 +3155,7 @@ const handleSavePrescription = async () => {
   };
   const fetchDoctors = async () => {
     try {
-      const res = await axios.get(`${API_BASE_URL}/doctors/getalldoctors`);
+      const res = await api.get(`/doctors/getalldoctors`);
       if (res.data?.success) setDoctors(res.data.data || []);
     } catch (error) { console.error("Error fetching doctors:", error); setDoctors([]); }
   };
@@ -3169,7 +3170,7 @@ const handleSavePrescription = async () => {
     setSlotsLoading(true);
     try {
       const dayOfWeek = getDayNameFromDate(appointmentDate);
-      const res = await axios.get(`${API_BASE_URL}/appointment-slots`, {
+      const res = await api.get(`/appointment-slots`, {
         params: { doctorId, dayOfWeek, date: appointmentDate },
       });
 
@@ -3195,7 +3196,7 @@ const handleSavePrescription = async () => {
   const fetchServices = async () => {
     setServicesLoading(true);
     try {
-      const res = await axios.get(`${API_BASE_URL}/services/allservices`);
+      const res = await api.get(`/services/allservices`);
       setServices(res?.data?.success ? res.data.services || [] : []);
     } catch (error) { console.error("Error fetching services:", error); setServices([]); }
     finally { setServicesLoading(false); }
@@ -3203,7 +3204,7 @@ const handleSavePrescription = async () => {
 
   const fetchReferralContacts = async () => {
     try {
-      const res = await axios.get(`${API_BASE_URL}/referralcontacts/getallreferralcontactswithoutpagination`);
+      const res = await api.get(`/referralcontacts/getallreferralcontactswithoutpagination`);
       let contacts = [];
       if (res.data?.success) contacts = res.data.data || [];
       else if (Array.isArray(res.data)) contacts = res.data;
@@ -3302,7 +3303,7 @@ const handleSavePrescription = async () => {
       // ✅ pagination ke baad table me sirf ek page hota hai, isliye local me na mile to server se (poori history me) dhundo
       if (matches.length === 0 && !isDoctorUser && value.length >= 7) {
         try {
-          const res = await axios.get(`${API_BASE_URL}/appointment-slots/getallbookings?phone=${encodeURIComponent(value)}&page=1&limit=1`);
+          const res = await api.get(`/appointment-slots/getallbookings?phone=${encodeURIComponent(value)}&page=1&limit=1`);
           matches = (res.data?.bookings || []).map(transformBooking).filter((b) => b.patientPhone === value);
         } catch (err) {
           console.error("Existing patient lookup failed:", err);
@@ -3541,7 +3542,7 @@ const handleSavePrescription = async () => {
       return;
     }
     try {
-      const res = await axios.post(`${API_BASE_URL}/services/addservice`, {
+      const res = await api.post(`/services/addservice`, {
         name: serviceName, price: parseFloat(servicePrice), description: ""
       });
       if (res?.data?.success) {
@@ -3703,7 +3704,7 @@ const handleSavePrescription = async () => {
     const newStatus = !currentStatus;
     setTogglingStatus(patient._id);
     try {
-      const res = await axios.put(`${API_BASE_URL}/appointment-slots/toggle-active/${matchingBooking._id}`, { isActive: newStatus });
+      const res = await api.put(`/appointment-slots/toggle-active/${matchingBooking._id}`, { isActive: newStatus });
       if (res?.data?.success) {
         showToast(`Patient marked as ${newStatus ? "Active" : "Inactive"}!`, "success");
         await fetchBookings();
@@ -3727,7 +3728,7 @@ const handleSavePrescription = async () => {
       // ✅ table me sirf ek page hai, isliye is patient ki baaki bookings server se (exact phone) laao
       if (!isDoctorUser && patient.phone) {
         try {
-          const res = await axios.get(`${API_BASE_URL}/appointment-slots/getallbookings?phone=${encodeURIComponent(patient.phone)}&unpaged=true`);
+          const res = await api.get(`/appointment-slots/getallbookings?phone=${encodeURIComponent(patient.phone)}&unpaged=true`);
           const seen = new Set(list.map((b) => b._id));
           (res.data?.bookings || []).map(transformBooking).forEach((b) => {
             if (!seen.has(b._id)) { seen.add(b._id); list.push(b); }
@@ -3756,7 +3757,7 @@ const handleSavePrescription = async () => {
     }
     setStatusUpdating(true);
     try {
-      const res = await axios.put(`${API_BASE_URL}/appointment-slots/${booking._id}`, { status });
+      const res = await api.put(`/appointment-slots/${booking._id}`, { status });
       if (res?.data?.success) {
         showToast(`Status updated to ${status}!`, "success");
         setShowStatusModal(false);
@@ -3808,7 +3809,7 @@ const handleSavePrescription = async () => {
         payload.labItems = markPaid(booking.labItems);
         payload.medicineItems = markPaid(booking.medicineItems);
       }
-      const res = await axios.put(`${API_BASE_URL}/appointment-slots/${booking._id}`, payload);
+      const res = await api.put(`/appointment-slots/${booking._id}`, payload);
       if (res?.data?.success) {
         showToast(`Payment updated to ${paymentStatus}!`, "success");
         setOpenPaymentDropdown(null);
@@ -3882,7 +3883,7 @@ const handleSavePrescription = async () => {
 
     setSavingPartial(true);
     try {
-      const res = await axios.put(`${API_BASE_URL}/appointment-slots/${partialBooking._id}`, {
+      const res = await api.put(`/appointment-slots/${partialBooking._id}`, {
         paymentStatus,
         paymentType: partialPaymentType,
         amountPaid: totalPaid,
@@ -3919,7 +3920,7 @@ const handleSavePrescription = async () => {
     if (!paymentTypeEditBooking) return;
     setSavingPaymentTypeEdit(true);
     try {
-      const res = await axios.put(`${API_BASE_URL}/appointment-slots/${paymentTypeEditBooking._id}`, { paymentType: paymentTypeEditValue });
+      const res = await api.put(`/appointment-slots/${paymentTypeEditBooking._id}`, { paymentType: paymentTypeEditValue });
       if (res?.data?.success) {
         showToast(`✅ Payment Type updated to ${paymentTypeEditValue}!`, "success");
         setShowPaymentTypeEditModal(false);
@@ -3945,7 +3946,7 @@ const handleSavePrescription = async () => {
     if (total < 0) { showToast("Invalid amount", "error"); return; }
     setSavingMedicineTotal(true);
     try {
-      const res = await axios.put(`${API_BASE_URL}/appointment-slots/updatecharges/${medicineTotalBooking._id}`, { medicineTotal: total });
+      const res = await api.put(`/appointment-slots/updatecharges/${medicineTotalBooking._id}`, { medicineTotal: total });
       if (res?.data?.success) {
         showToast(`Medicine ₹${total} saved. New Total: ₹${res.data.data.totalAmount}`, "success");
         setShowMedicineTotalModal(false);
@@ -3970,7 +3971,7 @@ const handleSavePrescription = async () => {
     if (total < 0) { showToast("Invalid amount", "error"); return; }
     setSavingLabTotal(true);
     try {
-      const res = await axios.put(`${API_BASE_URL}/appointment-slots/updatecharges/${labTotalBooking._id}`, { labTotal: total });
+      const res = await api.put(`/appointment-slots/updatecharges/${labTotalBooking._id}`, { labTotal: total });
       if (res?.data?.success) {
         showToast(`Lab ₹${total} saved. New Total: ₹${res.data.data.totalAmount}`, "success");
         setShowLabTotalModal(false);
@@ -3996,7 +3997,7 @@ const handleSavePrescription = async () => {
     if (!vitalsBooking) return;
     setSavingVitals(true);
     try {
-      const res = await axios.put(`${API_BASE_URL}/appointment-slots/vitals/${vitalsBooking._id}`, {
+      const res = await api.put(`/appointment-slots/vitals/${vitalsBooking._id}`, {
         vitalsTemp: vitalsData.temp, vitalsBp: vitalsData.bp,
         vitalsPr: vitalsData.pr, vitalsWeight: vitalsData.weight,
         vitalsGlucose: vitalsData.glucose,
@@ -4175,7 +4176,7 @@ const handleSavePrescription = async () => {
         addedBy: { name: userName, empId: userEmpId },
       };
 
-      const slotRes = await axios.post(`${API_BASE_URL}/appointment-slots/book`, bookingPayload);
+      const slotRes = await api.post(`/appointment-slots/book`, bookingPayload);
       if (slotRes.data.success) {
         showToast(`✅ Appointment booked successfully for ${formData.title} ${formData.name}!`, "success");
         await fetchBookings();
@@ -4270,7 +4271,7 @@ const handleSavePrescription = async () => {
         transactionId: formData.transactionId || "",
       };
 
-      const slotRes = await axios.put(`${API_BASE_URL}/appointment-slots/updateop/${formData.bookingId}`, bookingPayload);
+      const slotRes = await api.put(`/appointment-slots/updateop/${formData.bookingId}`, bookingPayload);
 
       if (slotRes.data.success) {
         showToast(`✅ Appointment updated successfully for ${formData.title} ${formData.name}!`, "success");
@@ -4842,7 +4843,7 @@ const handleSavePrescription = async () => {
   const saveInvoiceToBackend = async (bookingId, billHtml) => {
     if (!bookingId || !billHtml) return null;
     try {
-      const res = await axios.post(`${API_BASE_URL}/appointment-slots/save-invoice`, { bookingId, html: billHtml });
+      const res = await api.post(`/appointment-slots/save-invoice`, { bookingId, html: billHtml });
       if (res?.data?.success) {
         setBookings((prev) =>
           prev.map((b) =>
@@ -4868,7 +4869,7 @@ const handleSavePrescription = async () => {
     }
     setInvoiceSending(booking._id);
     try {
-      const res = await axios.post(`${API_BASE_URL}/appointment-slots/send-invoice`, { bookingId: booking._id });
+      const res = await api.post(`/appointment-slots/send-invoice`, { bookingId: booking._id });
       if (res?.data?.success) {
         showToast(`✅ Invoice sent to ${booking.patientName || "patient"} on WhatsApp!`, "success");
       } else { showToast(res.data?.message || "Failed to send invoice", "error"); }
@@ -5444,7 +5445,7 @@ const handleSavePrescription = async () => {
     if (!isDoctorUser) {
       try {
         showToast("Preparing export...", "info");
-        const res = await axios.get(`${API_BASE_URL}/appointment-slots/getonlinebookings?${buildBookingParams({ narrow: true, extra: { unpaged: "true" } }).toString()}`);
+        const res = await api.get(`/appointment-slots/getonlinebookings?${buildBookingParams({ narrow: true, extra: { unpaged: "true" } }).toString()}`);
         exportBookings = (res.data?.bookings || res.data?.data || []).map(transformBooking);
         exportBookings.sort((a, b) => new Date(b.createdAt || b.bookedAt || 0) - new Date(a.createdAt || a.bookedAt || 0));
         exportPatients = exportBookings.map(bookingToPatient);

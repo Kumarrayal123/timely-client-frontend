@@ -23,6 +23,7 @@
 // import html2canvas from 'html2canvas';
 // import jsPDF from 'jspdf';
 // import axios from 'axios';
+import api from '../utils/api';
 // import { API_BASE_URL } from '../config';
 
 // const LetterHeadDesigner = () => {
@@ -93,7 +94,7 @@
 //   const fetchLetterheads = async () => {
 //     setLoading(true);
 //     try {
-//       const res = await axios.get(`${API_BASE_URL}/letterheads/getallheaders`);
+//       const res = await api.get(`/letterheads/getallheaders`);
 //       if (res.data.success) {
 //         setLetterheads(res.data.data || []);
 //       }
@@ -1908,6 +1909,7 @@ import {
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import axios from 'axios';
+// import api from '../utils/api';
 import { API_BASE_URL } from '../config';
 
 const LetterHeadDesigner = () => {
@@ -1978,7 +1980,7 @@ const LetterHeadDesigner = () => {
   const fetchLetterheads = async () => {
     setLoading(true);
     try {
-      const res = await axios.get(`${API_BASE_URL}/letterheads/getallheaders`);
+      const res = await api.get(`/letterheads/getallheaders`);
       if (res.data.success) {
         setLetterheads(res.data.data || []);
       }
