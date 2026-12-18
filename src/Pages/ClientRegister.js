@@ -5,7 +5,9 @@ import { API_BASE_URL } from "../config";
 function ClientRegister() {
   const [formData, setFormData] = useState({
     name: "",
+    doctorName: "",
     mobile: "",
+    email: "",
     companyName: "",
     city: "",
   });
@@ -24,8 +26,15 @@ function ClientRegister() {
     setStatus({ type: "", message: "" });
     setGeneratedClientId(""); // ✅ reset on each submit
 
-    const { name, mobile, companyName, city } = formData;
-    if (!name.trim() || !mobile.trim() || !companyName.trim() || !city.trim()) {
+    const { name, doctorName, mobile, email, companyName, city } = formData;
+    if (
+      !name.trim() ||
+      !doctorName.trim() ||
+      !mobile.trim() ||
+      !email.trim() ||
+      !companyName.trim() ||
+      !city.trim()
+    ) {
       setStatus({ type: "error", message: "Please fill in all required fields." });
       return;
     }
@@ -34,7 +43,9 @@ function ClientRegister() {
     try {
       const response = await axios.post(`${API_BASE_URL}/client-register`, {
         name: name.trim(),
+        doctorName: doctorName.trim(),
         mobile: mobile.trim(),
+        email: email.trim(),
         companyName: companyName.trim(),
         city: city.trim(),
       });
@@ -45,7 +56,14 @@ function ClientRegister() {
           message: response.data.message || "Registration submitted successfully!",
         });
         setGeneratedClientId(response.data.data?.clientId || ""); // ✅ NEW
-        setFormData({ name: "", mobile: "", companyName: "", city: "" });
+        setFormData({
+          name: "",
+          doctorName: "",
+          mobile: "",
+          email: "",
+          companyName: "",
+          city: "",
+        });
       } else {
         setStatus({
           type: "error",
@@ -119,6 +137,22 @@ function ClientRegister() {
           </div>
 
           <div>
+            <label htmlFor="doctorName" className="block text-sm font-medium text-gray-700 mb-1">
+              Dr. Name <span className="text-red-500">*</span>
+            </label>
+            <input
+              id="doctorName"
+              name="doctorName"
+              type="text"
+              required
+              value={formData.doctorName}
+              onChange={handleChange}
+              placeholder="Enter doctor name"
+              className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            />
+          </div>
+
+          <div>
             <label htmlFor="mobile" className="block text-sm font-medium text-gray-700 mb-1">
               Mobile <span className="text-red-500">*</span>
             </label>
@@ -130,6 +164,22 @@ function ClientRegister() {
               value={formData.mobile}
               onChange={handleChange}
               placeholder="Enter your mobile number"
+              className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+              Email <span className="text-red-500">*</span>
+            </label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              value={formData.email}
+              onChange={handleChange}
+              placeholder="Enter your email address"
               className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
             />
           </div>

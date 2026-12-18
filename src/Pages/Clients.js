@@ -494,6 +494,7 @@ const Clients = () => {
                 <th className="p-4">S.No</th>
                 <th className="p-4">Client ID</th>
                 <th className="p-4">Client Name</th>
+                <th className="p-4">Email</th>
                 <th className="p-4">Company</th>
                 <th className="p-4">Mobile</th>
                 <th className="p-4">City</th>
@@ -511,6 +512,9 @@ const Clients = () => {
                   <td className="p-4 font-medium text-gray-800">
                     {client.name}
                   </td>
+                  <td className="p-4 text-gray-700">
+                    {client.email || <span className="text-gray-400">—</span>}
+                  </td>
                   <td className="p-4">{client.companyName}</td>
                   <td className="p-4">{client.mobile}</td>
                   <td className="p-4">{client.city}</td>
@@ -525,6 +529,11 @@ const Clients = () => {
                     {client.isOnboarded && (
                       <span className="ml-2 px-2 py-0.5 rounded-full text-xs bg-blue-100 text-blue-700">
                         Onboarded
+                      </span>
+                    )}
+                    {client.paymentStatus?.toLowerCase() === "paid" && (
+                      <span className="ml-2 px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700">
+                        Paid
                       </span>
                     )}
                   </td>
