@@ -279,7 +279,7 @@
 
 import React, { useState, useEffect } from "react";
 
-const API_URL = "http://localhost:5001/api/clients";
+const API_URL = "http://localhost:5000/api/clients";
 
 const Clients = () => {
   const [clients, setClients] = useState([]);
