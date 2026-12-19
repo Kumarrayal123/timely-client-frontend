@@ -141,7 +141,6 @@ const Navbar = ({ setIsCollapsed, isCollapsed }) => {
       "/services": "",
       "/bookings": "",
       "/referral-management": "",
-      "/referral-bookings": "",
       "/letterhead": "",
       "/revenue-analytics": "",
       "/retailpharmacy": "", // ✅ Added
@@ -211,7 +210,6 @@ const Navbar = ({ setIsCollapsed, isCollapsed }) => {
     { path: "/op-management", label: "WalkIn OP" },
     { path: "/bookings", label: "Online Bookings" },
     { path: "/referral-management", label: "Customer Management" },
-    { path: "/referral-bookings", label: "Customer Bookings" },
     { path: "/doctor-management", label: "Doctors" },
     { path: "/services", label: "Services" },
     { path: "/letterhead", label: "Letter Head" },

@@ -268,6 +268,7 @@ import Clients from "./Pages/Clients.js";
 import Prescription from "./Components/Prescription.jsx"
 import Bill from "./Components/Bill.jsx"
 import Settings from "./Pages/Settings.js"
+import MyPlans from "./Pages/MyPlans.js";
 
 // 🔥 NEW: Global Session Guard Component with Activity Monitoring
 const SessionGuard = ({ children }) => {
@@ -660,6 +661,7 @@ function App() {
                 <Route path ="/retailpharmacy" element={<RetailPharmacyAnalytics />} />
                <Route path ="/finalretailpharmacysummary" element={<FinalRetailPharmacySummary />} />
                <Route path ="/op-settings" element={<Settings/>} />
+               <Route path="/my-plans" element={<MyPlans />} />
               </Routes>
             </AdminLayout>
           </SessionGuard>

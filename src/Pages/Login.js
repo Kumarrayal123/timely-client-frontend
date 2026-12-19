@@ -1083,7 +1083,6 @@
 
 
 
-
 import { useState, useEffect, useRef } from 'react';
 import { FaEye, FaEyeSlash, FaUser, FaSmile, FaTimes, FaArrowRight, FaCamera, FaSpinner, FaCheck, FaRedo, FaExclamationTriangle, FaVolumeUp } from "react-icons/fa";
 import { BsCamera } from "react-icons/bs";
@@ -1246,6 +1245,13 @@ const gradientTextStyle = {
   color: 'transparent',
 };
 
+// ── Client ID detection (THCLI001, CLI-2026-0001, etc.) ──
+const isClientIdFormat = (value) => {
+  if (!value) return false;
+  const v = value.trim();
+  return /^(THCLI|CLI)[-_]?\d+/i.test(v);
+};
+
 const LoginPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -1264,7 +1270,6 @@ const LoginPage = () => {
   const [longitude, setLongitude] = useState(null);
   const [isSpeechSupported, setIsSpeechSupported] = useState(true);
 
-  // 🔥 Inactive Account States
   const [accountInactive, setAccountInactive] = useState(false);
   const [accountStatus, setAccountStatus] = useState('');
 
@@ -1637,6 +1642,67 @@ const LoginPage = () => {
     };
   }, []);
 
+  // ── Safe JSON parse helper ──
+  const safeJson = async (res) => {
+    try { return await res.json(); } catch (e) { return {}; }
+  };
+
+  // ── Client login helper ──
+  const attemptClientLogin = async (inputValue, pwd) => {
+    // Backend: email → email query, clientId → clientId query (UPPERCASE)
+    const payload = isClientIdFormat(inputValue)
+      ? { clientId: inputValue.trim().toUpperCase(), password: pwd }
+      : { email: inputValue.trim().toLowerCase(), password: pwd };
+
+    console.log('🔐 CLIENT LOGIN PAYLOAD →', payload);
+
+    const res = await fetch(`${API_BASE_URL}/client-auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await safeJson(res);
+    console.log('🔐 CLIENT LOGIN RESPONSE →', res.status, data);
+    return { res, data };
+  };
+
+  // ── Persist client/admin session from client login response ──
+  const persistClientSession = (data, fallbackEmail) => {
+    const admin = data?.data?.admin || data?.admin || {};
+    const client = data?.data?.client || data?.client || {};
+    const name = admin.name || client.name || 'Admin';
+    const token = data?.data?.token || data?.token || '';
+
+    localStorage.setItem('adminToken', token);
+    localStorage.setItem('userRole', 'admin');
+    localStorage.setItem('adminEmail', admin.email || client.email || fallbackEmail);
+    localStorage.setItem('adminName', name);
+    localStorage.setItem('adminPassword', password);
+    if (admin.id || admin._id) {
+      localStorage.setItem('adminId', admin.id || admin._id);
+      localStorage.setItem('userId', admin.id || admin._id);
+    }
+    localStorage.setItem('clientId', admin.clientId || client.clientId || '');
+    localStorage.setItem(
+      'userData',
+      JSON.stringify({
+        name,
+        email: admin.email || client.email || fallbackEmail,
+        role: 'admin',
+        password,
+        clientId: admin.clientId || client.clientId || '',
+        companyName: admin.companyName || client.companyName || '',
+        city: admin.city || client.city || '',
+        mobile: admin.mobile || client.mobile || '',
+        isClient: true,
+      })
+    );
+    setUserName(name);
+    setUserRole('Admin');
+    setIsImageCaptureAllowed(false);
+    setEmployeeId('');
+  };
+
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
     clearAllUserData();
@@ -1651,75 +1717,85 @@ const LoginPage = () => {
       lng = locationResult.lng;
     }
 
+    const trimmedEmail = email.trim();
+    const trimmedPassword = password;
+
     try {
-      // 1️⃣ Try ADMIN login
+      // ─────────────────────────────────────────────
+      // 1️⃣ CLIENT LOGIN FIRST if input looks like a Client ID
+      //    (THCLI001, CLI-2026-0001, etc.)
+      // ─────────────────────────────────────────────
+      if (isClientIdFormat(trimmedEmail)) {
+        const { res, data } = await attemptClientLogin(trimmedEmail, trimmedPassword);
+        if (res.ok && data.success) {
+          persistClientSession(data, trimmedEmail);
+          setIsLoading(false);
+          navigate('/op-dashboard', { replace: true });
+          return;
+        }
+        if (data && data.message) throw new Error(data.message);
+        throw new Error('Invalid Client ID or password.');
+      }
+
+      // ─────────────────────────────────────────────
+      // 2️⃣ ADMIN LOGIN (email-based)
+      // ─────────────────────────────────────────────
       const adminResponse = await fetch(`${API_BASE_URL}/admin/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: trimmedEmail, password: trimmedPassword }),
       });
-      const adminData = await adminResponse.json();
+      const adminData = await safeJson(adminResponse);
 
       if (adminResponse.ok) {
         const admin = adminData.admin || {};
         const name = admin.name || 'Admin';
         localStorage.setItem('adminToken', adminData.token);
         localStorage.setItem('userRole', 'admin');
-        localStorage.setItem('adminEmail', email);
+        localStorage.setItem('adminEmail', trimmedEmail);
         localStorage.setItem('adminName', name);
-        localStorage.setItem('adminPassword', password);
+        localStorage.setItem('adminPassword', trimmedPassword);
         if (admin.id || admin._id) {
           localStorage.setItem('adminId', admin.id || admin._id);
           localStorage.setItem('userId', admin.id || admin._id);
         }
-        localStorage.setItem('userData', JSON.stringify({ name, email, role: 'admin', password }));
+        localStorage.setItem('userData', JSON.stringify({ name, email: trimmedEmail, role: 'admin', password: trimmedPassword }));
         setUserName(name); setUserRole('Admin'); setIsImageCaptureAllowed(false); setEmployeeId('');
         setIsLoading(false);
         navigate('/op-dashboard', { replace: true });
         return;
       }
 
-      // 2️⃣ 🆕 Try CLIENT login (onboarded clients = admin)
+      // ─────────────────────────────────────────────
+      // 3️⃣ CLIENT LOGIN (fallback — email-based client)
+      // ─────────────────────────────────────────────
       try {
-        const clientResponse = await fetch(`${API_BASE_URL}/client-auth/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: email.trim(), clientId: email.trim(), password }),
-        });
-        const clientData = await clientResponse.json();
-
-        if (clientResponse.ok && clientData.success) {
-          const admin = clientData.data.admin || {};
-          const name = admin.name || 'Admin';
-          localStorage.setItem('adminToken', clientData.data.token || '');
-          localStorage.setItem('userRole', 'admin');
-          localStorage.setItem('adminEmail', admin.email || email);
-          localStorage.setItem('adminName', name);
-          localStorage.setItem('adminPassword', password);
-          if (admin.id || admin._id) {
-            localStorage.setItem('adminId', admin.id || admin._id);
-            localStorage.setItem('userId', admin.id || admin._id);
-          }
-          localStorage.setItem('clientId', admin.clientId || '');
-          localStorage.setItem('userData', JSON.stringify({ name, email: admin.email || email, role: 'admin', password, clientId: admin.clientId }));
-          setUserName(name); setUserRole('Admin'); setIsImageCaptureAllowed(false); setEmployeeId('');
+        const { res, data } = await attemptClientLogin(trimmedEmail, trimmedPassword);
+        if (res.ok && data.success) {
+          persistClientSession(data, trimmedEmail);
           setIsLoading(false);
           navigate('/op-dashboard', { replace: true });
           return;
         }
       } catch (clientErr) {
-        // silent — fall through to employee
+        console.warn('Client login fallback failed:', clientErr);
       }
 
-      // 3️⃣ Try EMPLOYEE login
+      // ─────────────────────────────────────────────
+      // 4️⃣ EMPLOYEE LOGIN
+      // ─────────────────────────────────────────────
       const empResponse = await fetch(`${API_BASE_URL}/employees/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, latitude: lat, longitude: lng }),
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: trimmedEmail,
+          password: trimmedPassword,
+          latitude: lat,
+          longitude: lng,
+        }),
       });
-      const empData = await empResponse.json();
+      const empData = await safeJson(empResponse);
 
-      // 🔥 INACTIVE ACCOUNT HANDLING
       if (empResponse.status === 403 && empData.accountStatus) {
         setAccountInactive(true);
         setAccountStatus(empData.accountStatus || 'inactive');
@@ -1733,7 +1809,7 @@ const LoginPage = () => {
         const name = employee.name || 'Employee';
         const role = employee.role || employee.designation || 'Employee';
         const empId = employee.employeeId || '';
-        const empEmail = employee.email || email;
+        const empEmail = employee.email || trimmedEmail;
         const dept = employee.department || '';
         const isAllowed = employee.isAllowedImageCapturedAttendance === true || employee.isAllowedImageCapturedAttendance === "true";
 
@@ -1743,7 +1819,7 @@ const LoginPage = () => {
         localStorage.setItem('employeeDepartment', dept);
         localStorage.setItem('userRole', 'employee');
         localStorage.setItem('isAllowedImageCapturedAttendance', String(isAllowed));
-        localStorage.setItem('employeePassword', password);
+        localStorage.setItem('employeePassword', trimmedPassword);
         if (empData.token) localStorage.setItem('token', empData.token);
 
         const userData = {
@@ -1753,7 +1829,7 @@ const LoginPage = () => {
           isAllowedImageCapturedAttendance: isAllowed,
           lastCheckInLocation: employee.lastCheckInLocation || null
         };
-        const userDataWithPass = { ...userData, password };
+        const userDataWithPass = { ...userData, password: trimmedPassword };
         localStorage.setItem('userData', JSON.stringify(userDataWithPass));
         localStorage.setItem('employeeData', JSON.stringify(userDataWithPass));
         localStorage.setItem('userId', employee.id || employee._id);
@@ -2070,12 +2146,10 @@ const LoginPage = () => {
             <p className="mt-1 text-sm text-gray-500">Admin / Employee / Client Login</p>
           </div>
 
-          {/* ❌ Normal error box — hidden when account inactive */}
           {error && !accountInactive && (
             <div className="p-3 mb-4 text-sm text-red-600 bg-red-50 rounded-lg border border-red-200">❌ {error}</div>
           )}
 
-          {/* 🔥 Inactive Account — Rich Warning Card */}
           {accountInactive && (
             <div className="mb-4 rounded-xl border border-red-200 bg-white shadow-sm overflow-hidden animate-fade-in-up">
               <div className="bg-red-50 px-4 py-2 flex items-center gap-2 border-b border-red-100">
@@ -2116,7 +2190,7 @@ const LoginPage = () => {
                 id="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@domain.com or CLI-2026-0001"
+                placeholder="you@domain.com or THCLI001"
                 disabled={accountInactive}
                 className="w-full px-4 py-3 mt-1 text-sm text-gray-800 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                 required

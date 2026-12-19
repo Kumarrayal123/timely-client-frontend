@@ -16488,7 +16488,6 @@ export default function OpManagement() {
         {/* ROW 1 */}
         <div className="hidden lg:flex items-center justify-between gap-3 mb-3 relative z-[60]">
           <div className="flex items-center flex-shrink-0">
-            <h1 className="emp-dash__greeting text-lg sm:text-xl font-bold whitespace-nowrap">OP <span>Management</span></h1>
           </div>
           <div className="flex items-center justify-center gap-2 min-w-0 flex-1 overflow-x-auto">
             <div className="relative flex-shrink-0">

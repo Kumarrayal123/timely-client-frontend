@@ -2427,7 +2427,6 @@
 // export default Sidebar;
 
 
-
 import axios from "axios";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -2452,14 +2451,13 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
       "/op-management": "WalkIn OP",
       "/bookings": "Online Bookings",
       "/referral-management": "Customer Management",
-      "/referral-bookings": "Customer Bookings",
       "/appointment-slots": "Appointment Slots",
       "/doctor-management": "Doctor Profiles",
       "/services": "Services",
       "/letterhead": "Letter Head",
-      "/revenue-analytics": "Revenue Analytics",
       "/retailpharmacy": "Cash Closing",
       "/finalretailpharmacysummary": "Cash Reconciliation",
+      "/my-plans": "My Plans",
     };
     return pathMap[path] || "Dashboard";
   };
@@ -2497,16 +2495,15 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
     { icon: <i className="ri-hospital-line"></i>, name: "WalkIn OP", path: "/op-management" },
     { icon: <i className="ri-calendar-check-line"></i>, name: "Online Bookings", path: "/bookings" },
     { icon: <i className="ri-user-settings-line"></i>, name: "Customer Management", path: "/referral-management" },
-    { icon: <i className="ri-heart-pulse-line"></i>, name: "Referral Bookings", path: "/referral-bookings" },
     // { icon: <i className="ri-file-list-3-line"></i>, name: "Customer Bookings", path: "/referral-bookings" },
     { icon: <i className="ri-time-line"></i>, name: "Appointment Slots", path: "/appointment-slots" },
     { icon: <i className="ri-stethoscope-line"></i>, name: "Doctor Profiles", path: "/doctor-management" },
     { icon: <i className="ri-service-line"></i>, name: "Services", path: "/services" },
     { icon: <i className="ri-mail-open-line"></i>, name: "Letter Head", path: "/letterhead" },
-    { icon: <i className="ri-line-chart-line"></i>, name: "Revenue Analytics", path: "/revenue-analytics" },
     // { icon: <i className="ri-store-3-line"></i>, name: "Cash Closing", path: "/retailpharmacy" },
     // { icon: <i className="ri-file-shield-2-line"></i>, name: "Cash Reconciliation", path: "/finalretailpharmacysummary" },
     { icon: <i className="ri-settings-3-line"></i>, name: "Settings", path: "/op-settings" },
+    { icon: <i className="ri-vip-crown-2-line"></i>, name: "My Plans", path: "/my-plans" },
     { icon: <i className="ri-logout-box-r-line"></i>, name: "Logout", action: handleLogout },
   ];
 
