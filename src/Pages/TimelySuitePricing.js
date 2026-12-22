@@ -132,6 +132,21 @@ const loadRazorpayScript = () => {
   });
 };
 
+/* ───────────────────────── Coupon Helper ───────────────────────── */
+const calculateCouponSavings = (coupon, basePrice) => {
+  if (!coupon || !basePrice) return 0;
+  const minAmount = Number(coupon.minAmount || 0);
+  if (basePrice < minAmount) return 0;
+  let disc = 0;
+  if (coupon.type === "percent") {
+    disc = Math.round((basePrice * Number(coupon.value || 0)) / 100);
+    if (coupon.maxDiscount) disc = Math.min(disc, Number(coupon.maxDiscount));
+  } else if (coupon.type === "flat") {
+    disc = Number(coupon.value || 0);
+  }
+  return Math.min(disc, basePrice);
+};
+
 /* ───────────────────────── icons ───────────────────────── */
 const Check = ({ dark }) => (
   <span
@@ -298,7 +313,12 @@ const CheckoutView = ({ plan, onBack }) => {
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponError, setCouponError] = useState("");
   const [couponLoading, setCouponLoading] = useState(false);
+  const [applyingCode, setApplyingCode] = useState("");
   const [serverQuote, setServerQuote] = useState(null);
+
+  // Available coupons from backend
+  const [availableCoupons, setAvailableCoupons] = useState([]);
+  const [couponsLoading, setCouponsLoading] = useState(false);
 
   // Customer / Clinic Details
   const [customerName, setCustomerName] = useState(storedUser?.fullName || "");
@@ -312,6 +332,34 @@ const CheckoutView = ({ plan, onBack }) => {
   const [callbackSubmitting, setCallbackSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
   const [completedOrder, setCompletedOrder] = useState(null);
+
+  // Fetch all active coupons from backend
+  useEffect(() => {
+    let cancelled = false;
+    const fetchCoupons = async () => {
+      setCouponsLoading(true);
+      try {
+        const res = await fetch(`${API_BASE_URL}/pricing/coupons`);
+        const data = await res.json();
+        if (!cancelled && res.ok && data.success && Array.isArray(data.coupons)) {
+          const active = data.coupons.filter(
+            (c) =>
+              c.isActive !== false &&
+              (!c.expiresAt || new Date(c.expiresAt).getTime() > Date.now())
+          );
+          setAvailableCoupons(active);
+        }
+      } catch {
+        // silently ignore if coupons fail to load
+      } finally {
+        if (!cancelled) setCouponsLoading(false);
+      }
+    };
+    fetchCoupons();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Sync authoritative quote from backend when plan, period, or coupon changes
   useEffect(() => {
@@ -370,14 +418,16 @@ const CheckoutView = ({ plan, onBack }) => {
   const oldTotal = serverQuote?.oldTotalAmount ?? oldBasePrice + oldTaxes;
   const totalSaved = serverQuote?.totalSaved ?? oldTotal - total;
 
-  const handleApplyCoupon = async () => {
-    const code = couponInput.trim().toUpperCase();
+  const handleApplyCoupon = async (codeArg) => {
+    const rawCode = typeof codeArg === "string" ? codeArg : couponInput;
+    const code = rawCode.trim().toUpperCase();
     if (!code) {
-      setCouponError("Please enter a coupon code");
+      setCouponError("Please enter or select a coupon code");
       return;
     }
 
     setCouponLoading(true);
+    setApplyingCode(code);
     setCouponError("");
     try {
       const res = await fetch(`${API_BASE_URL}/pricing/validate-coupon`, {
@@ -391,7 +441,7 @@ const CheckoutView = ({ plan, onBack }) => {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setCouponError(data.message || "Invalid coupon code. Try TIMELY20, SAVE500 or WELCOME10");
+        setCouponError(data.message || "Invalid coupon code. Select from available coupons below.");
         return;
       }
 
@@ -399,10 +449,12 @@ const CheckoutView = ({ plan, onBack }) => {
       if (data.pricing) setServerQuote(data.pricing);
       setCouponError("");
       setShowCouponBox(false);
+      setCouponInput("");
     } catch {
       setCouponError("Unable to verify coupon right now. Please try again.");
     } finally {
       setCouponLoading(false);
+      setApplyingCode("");
     }
   };
 
@@ -805,43 +857,147 @@ const CheckoutView = ({ plan, onBack }) => {
                       onClick={() => setShowCouponBox(true)}
                       className="text-sm font-semibold text-[#3f55ff] hover:underline"
                     >
-                      Have a coupon code?
+                      Have a coupon code? View available coupons
                     </button>
                   ) : (
-                    <div className="space-y-2">
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={couponInput}
-                          onChange={(e) => setCouponInput(e.target.value)}
-                          placeholder="Enter code (e.g. TIMELY20)"
-                          className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium uppercase focus:border-[#3f55ff] focus:outline-none"
-                        />
+                    <div className="space-y-3 rounded-2xl border border-indigo-100 bg-[#f8f9ff] p-3.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#241f4d]">
+                          Available Coupons
+                        </span>
                         <button
                           type="button"
-                          onClick={handleApplyCoupon}
-                          disabled={couponLoading}
-                          className="rounded-lg bg-[#241f4d] px-4 py-2 text-xs font-bold text-white hover:bg-[#2f2a63] disabled:opacity-60"
+                          onClick={() => {
+                            setShowCouponBox(false);
+                            setCouponError("");
+                          }}
+                          className="text-[11px] font-semibold text-gray-500 hover:text-gray-700"
                         >
-                          {couponLoading ? "..." : "Apply"}
+                          Close
                         </button>
                       </div>
-                      {couponError && (
-                        <p className="text-[11px] font-medium text-red-500">{couponError}</p>
+
+                      {/* Available Coupons List (click to apply) */}
+                      {couponsLoading ? (
+                        <p className="text-[11px] text-gray-500 py-2 text-center">
+                          Loading available coupons...
+                        </p>
+                      ) : availableCoupons.length > 0 ? (
+                        <div className="space-y-2.5 max-h-[320px] overflow-y-auto pr-1">
+                          {availableCoupons.map((c) => {
+                            const minAmount = Number(c.minAmount || 0);
+                            const eligible = basePrice >= minAmount;
+                            const savings = calculateCouponSavings(c, basePrice);
+                            const isApplying = couponLoading && applyingCode === c.code;
+                            const badgeText =
+                              c.label ||
+                              (c.type === "percent"
+                                ? `${c.value}% OFF`
+                                : `₹${c.value} OFF`);
+
+                            return (
+                              <button
+                                key={c._id || c.code}
+                                type="button"
+                                disabled={couponLoading || !eligible}
+                                onClick={() => handleApplyCoupon(c.code)}
+                                className={`w-full text-left rounded-xl border p-3 transition-all ${
+                                  eligible
+                                    ? "border-[#3f55ff]/25 bg-white hover:border-[#3f55ff] hover:shadow-sm cursor-pointer"
+                                    : "border-gray-200 bg-gray-50 opacity-60 cursor-not-allowed"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                    <span className="text-xs font-extrabold text-[#241f4d] tracking-wide">
+                                      {c.code}
+                                    </span>
+                                    <span className="rounded-md bg-[#241f4d] px-1.5 py-0.5 text-[9px] font-bold text-white uppercase whitespace-nowrap">
+                                      {badgeText}
+                                    </span>
+                                  </div>
+
+                                  <span
+                                    className={`text-[11px] font-bold shrink-0 ${
+                                      eligible ? "text-[#3f55ff]" : "text-gray-400"
+                                    }`}
+                                  >
+                                    {isApplying
+                                      ? "Applying..."
+                                      : eligible
+                                      ? "Apply →"
+                                      : "Locked"}
+                                  </span>
+                                </div>
+
+                                <p className="mt-1.5 text-[11px] text-gray-500 leading-snug">
+                                  {eligible ? (
+                                    savings > 0 ? (
+                                      <>
+                                        Saves{" "}
+                                        <span className="font-semibold text-emerald-600">
+                                          ₹{savings.toLocaleString("en-IN")}
+                                        </span>{" "}
+                                        on this order
+                                      </>
+                                    ) : (
+                                      badgeText
+                                    )
+                                  ) : (
+                                    `Min order ₹${minAmount.toLocaleString("en-IN")} required`
+                                  )}
+                                </p>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-gray-500 py-2 text-center">
+                          No active coupons available right now.
+                        </p>
                       )}
-                      <p className="text-[10px] text-gray-400">Try: TIMELY20, SAVE500, WELCOME10</p>
+
+                      {/* Manual entry fallback */}
+                      <div className="pt-3 border-t border-indigo-100">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={couponInput}
+                            onChange={(e) => {
+                              setCouponInput(e.target.value);
+                              if (couponError) setCouponError("");
+                            }}
+                            placeholder="Enter coupon code"
+                            className="h-9 min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-900 placeholder:text-gray-400 focus:border-[#3f55ff] focus:outline-none focus:ring-1 focus:ring-[#3f55ff]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleApplyCoupon()}
+                            disabled={couponLoading}
+                            className="h-9 shrink-0 rounded-lg bg-[#241f4d] px-4 text-xs font-bold text-white hover:bg-[#2f2a63] disabled:opacity-60 transition-colors"
+                          >
+                            {couponLoading && !applyingCode ? "..." : "Apply"}
+                          </button>
+                        </div>
+                      </div>
+
+                      {couponError && (
+                        <p className="text-[11px] font-medium text-red-500">
+                          {couponError}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="mb-4 flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2 border border-emerald-200">
-                  <span className="text-xs font-bold text-emerald-700">
+                <div className="mb-4 flex items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 border border-emerald-200">
+                  <span className="text-xs font-bold text-emerald-700 leading-snug">
                     ✓ {appliedCoupon.code} Applied ({appliedCoupon.label})
                   </span>
                   <button
                     type="button"
                     onClick={handleRemoveCoupon}
-                    className="text-[11px] font-semibold text-red-500 hover:underline"
+                    className="text-[11px] font-semibold text-red-500 hover:underline shrink-0"
                   >
                     Remove
                   </button>

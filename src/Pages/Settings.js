@@ -4,6 +4,8 @@ import Bill from "../Components/Bill.jsx";
 import api from "../utils/api";
 import billLogoDefault from "../Images/Timelyhealth logo.png";
 import billStampDefault from "../Images/company-stamp-1780465131172.png";
+import html2canvas from "html2canvas";
+import { jsPDF } from "jspdf";
 import {
   FiUser,
   FiFileText,
@@ -67,11 +69,121 @@ const downloadHtmlFile = (html, name) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
+/* ---------- CUSTOM DOC API (prescription / bill PDF save) ---------- */
+
+// Backend base: http://localhost:5001/api/customdoc  (api util ka baseURL = .../api)
+const CUSTOMDOC_BASE = "/customdoc";
+const API_ORIGIN = String(
+  (api && api.defaults && api.defaults.baseURL) || "http://localhost:5001/api"
+).replace(/\/api\/?$/, "");
+
+// DB me saved pdfPath (/uploads/...) ko full URL banao
+const customDocFileUrl = (p) => {
+  if (!p) return "";
+  if (/^https?:\/\//i.test(p)) return p;
+  return `${API_ORIGIN}${p.startsWith("/") ? "" : "/"}${p}`;
+};
+
+const customDocHeaders = (clientId) => ({
+  "Content-Type": "multipart/form-data",
+  "x-client-id": clientId,
+});
+
+// server document -> table / modal me use hone wala item
+const mapCustomDoc = (d) => ({
+  id: d._id,
+  clinicName: d.title || "",
+  companyName: d.title || "",
+  design: d.design || "classic",
+  pdfPath: d.pdfPath || "",
+  config: d.config || null,
+  createdAt: d.createdAt,
+  updatedAt: d.updatedAt,
+});
+
+const customDocFileName = (name, suffix) =>
+  `${String(name || "document")
+    .replace(/[^a-zA-Z0-9 _-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .toLowerCase() || "document"}-${suffix}.pdf`;
+
+// logo / stamp ko config me save karte waqt chhota rakho (default image ka sirf marker)
+const CUSTOMDOC_DEFAULT_IMG = "__default__";
+const slimImage = (value, def) => {
+  if (!value) return "";
+  if (value === def) return CUSTOMDOC_DEFAULT_IMG;
+  if (String(value).length > 2000000) return ""; // bahut badi image config me save nahi hogi
+  return value;
+};
+const unslimImage = (value, def) =>
+  value === CUSTOMDOC_DEFAULT_IMG ? def : value || "";
+
+// HTML (prescription / bill) ko PDF blob me badlo — har page ek PDF page banta hai
+const MM_TO_PX = 96 / 25.4;
+const htmlToPdfBlob = async (html, pageSelector, pageHmm) => {
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.style.cssText =
+    "position:fixed; left:-10000px; top:0; width:210mm; height:300mm; border:0;";
+  document.body.appendChild(iframe);
+  try {
+    await new Promise((resolve) => {
+      iframe.onload = resolve;
+      iframe.srcdoc = html;
+    });
+    const doc = iframe.contentDocument;
+    try {
+      await doc.fonts.ready;
+    } catch {
+      /* ignore */
+    }
+    await Promise.all(
+      Array.from(doc.images).map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise((r) => {
+              img.onload = r;
+              img.onerror = r;
+            })
+      )
+    );
+    iframe.style.height =
+      Math.max(doc.documentElement.scrollHeight, 300 * MM_TO_PX) + "px";
+
+    const pages = Array.from(doc.querySelectorAll(pageSelector));
+    if (!pages.length) throw new Error("PDF ke liye page nahi mila.");
+
+    const orientation = pageHmm > 210 ? "portrait" : "landscape";
+    const pdf = new jsPDF({
+      unit: "mm",
+      format: [210, pageHmm],
+      orientation,
+    });
+    for (let i = 0; i < pages.length; i += 1) {
+      const canvas = await html2canvas(pages[i], {
+        scale: 2,
+        useCORS: false,
+        backgroundColor: "#ffffff",
+        logging: false,
+      });
+      if (i > 0) pdf.addPage([210, pageHmm], orientation);
+      pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 210, pageHmm);
+    }
+    return pdf.output("blob");
+  } finally {
+    iframe.remove();
+  }
+};
+
 function OpSettings() {
-  const clientId =
-    localStorage.getItem("clientId") ||
-    new URLSearchParams(window.location.search).get("clientId") ||
-    "";
+ const clientId = (() => {
+  const ls = localStorage.getItem("clientId");
+  if (ls && ls !== "null" && ls !== "undefined" && ls.trim()) return ls.trim();
+  const qp = new URLSearchParams(window.location.search).get("clientId");
+  if (qp && qp.trim()) return qp.trim();
+  return "";
+})();
 
   const [activeSection, setActiveSection] = useState("profile");
 
@@ -281,9 +393,11 @@ function OpSettings() {
           </div>
         )}
 
-        {activeSection === "prescription" && <PrescriptionSettingsPanel />}
+        {activeSection === "prescription" && (
+          <PrescriptionSettingsPanel clientId={clientId} />
+        )}
 
-        {activeSection === "bill" && <BillSettingsPanel />}
+        {activeSection === "bill" && <BillSettingsPanel clientId={clientId} />}
       </div>
     </div>
   );
@@ -291,20 +405,64 @@ function OpSettings() {
 
 /* ---------- PRESCRIPTION SETTINGS PANEL ---------- */
 
-function PrescriptionSettingsPanel() {
+function PrescriptionSettingsPanel({ clientId }) {
   const [mode, setMode] = useState(null);
   const [savedList, setSavedList] = useState([]);
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState("");
   const [viewingItem, setViewingItem] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
+
+  // server se saved prescriptions lao
+  const loadSaved = useCallback(async () => {
+    if (!clientId) {
+      setListError("Client ID missing — please log in again.");
+      return;
+    }
+    setListLoading(true);
+    setListError("");
+    try {
+      const res = await api.get(
+        `${CUSTOMDOC_BASE}/custom-prescriptions/${encodeURIComponent(clientId)}`,
+        { headers: { "x-client-id": clientId } }
+      );
+      const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+      setSavedList(rows.map(mapCustomDoc));
+    } catch (err) {
+      console.error("Saved prescriptions fetch error:", err);
+      setListError(
+        err.response?.data?.message || err.message || "Failed to load saved prescriptions"
+      );
+    } finally {
+      setListLoading(false);
+    }
+  }, [clientId]);
+
+  useEffect(() => {
+    loadSaved();
+  }, [loadSaved]);
 
   const handleEditFromTable = (item) => {
     setEditingItem(item);
     setMode("design");
   };
 
-  const handleDeleteFromTable = (id) => {
-    setSavedList((prev) => prev.filter((item) => item.id !== id));
-    setViewingItem((curr) => (curr && curr.id === id ? null : curr));
+  const handleDeleteFromTable = async (id) => {
+    if (!window.confirm("Is prescription ko delete karna hai?")) return;
+    try {
+      await api.delete(
+        `${CUSTOMDOC_BASE}/custom-prescriptions/${encodeURIComponent(clientId)}/${id}`,
+        { headers: { "x-client-id": clientId } }
+      );
+      setSavedList((prev) => prev.filter((item) => item.id !== id));
+      setViewingItem((curr) => (curr && curr.id === id ? null : curr));
+      setEditingItem((curr) => (curr && curr.id === id ? null : curr));
+    } catch (err) {
+      console.error("Delete prescription error:", err);
+      setListError(
+        err.response?.data?.message || err.message || "Delete failed"
+      );
+    }
   };
 
   const handleBackToOptions = () => {
@@ -352,11 +510,32 @@ function PrescriptionSettingsPanel() {
 
       {mode === "design" && (
         <DesignPrescriptionPanel
+          key={editingItem ? `edit-${editingItem.id}` : "new"}
+          clientId={clientId}
           savedList={savedList}
           setSavedList={setSavedList}
           editingItem={editingItem}
           clearEditingItem={() => setEditingItem(null)}
         />
+      )}
+
+      {listLoading && (
+        <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600">
+          <FiRefreshCw className="w-3.5 h-3.5 animate-spin" />
+          Saved prescriptions load ho rahe hain…
+        </div>
+      )}
+      {listError && (
+        <div className="flex items-center gap-2 text-xs font-semibold text-red-600">
+          <FiXCircle className="w-4 h-4" />
+          {listError}
+          <button
+            onClick={loadSaved}
+            className="underline text-indigo-600 hover:text-indigo-700"
+          >
+            Retry
+          </button>
+        </div>
       )}
 
       {/* ALWAYS VISIBLE: Saved Prescriptions Table (with empty state) */}
@@ -627,65 +806,112 @@ function UploadPrescriptionPanel() {
   );
 }
 
+/* ---------- PRESCRIPTION COLOUR OPTIONS ---------- */
+
+const PRES_COLOR_DEFAULTS = {
+  // Classic
+  cAccent: "#2e8b9a",
+  cName: "#16708a",
+  cDocName: "#1d4ed8",
+  cDocQual: "#111827",
+  cDocRole: "#374151",
+  cLabel: "#374151",
+  cLine: "#6b7280",
+  cRx: "#374151",
+  cSign: "#16708a",
+  cFooter: "#111827",
+  // Modern
+  mSideBg: "#0f172a",
+  mSideText: "#ffffff",
+  mSideAccent: "#93c5fd",
+  mTitle: "#0f172a",
+  mLabel: "#64748b",
+  mLine: "#64748b",
+  mFooterBg: "#f8fafc",
+  mFooterText: "#475569",
+};
+
+const PRES_CLASSIC_COLOR_FIELDS = [
+  ["cAccent", "Header / Divider / Footer Lines"],
+  ["cName", "Clinic Name"],
+  ["cDocName", "Doctor Name"],
+  ["cDocQual", "Doctor Degree"],
+  ["cDocRole", "Doctor Role"],
+  ["cLabel", "Field Labels (Name, Date...)"],
+  ["cLine", "Field Lines"],
+  ["cRx", "Rx Symbol"],
+  ["cSign", "Sign & Stamp Text"],
+  ["cFooter", "Footer Text"],
+];
+
+const PRES_MODERN_COLOR_FIELDS = [
+  ["mSideBg", "Sidebar Background"],
+  ["mSideText", "Sidebar Text / Clinic & Doctor Name"],
+  ["mSideAccent", "Sidebar Accent (degree, labels)"],
+  ["mTitle", "Title / Rx / Header Line"],
+  ["mLabel", "Patient Field Labels"],
+  ["mLine", "Dotted Lines"],
+  ["mFooterBg", "Footer Background"],
+  ["mFooterText", "Footer Text"],
+];
+
+const presColors = (colors) => {
+  const out = {};
+  Object.keys(PRES_COLOR_DEFAULTS).forEach((k) => {
+    const v = colors && colors[k];
+    out[k] = /^#[0-9a-fA-F]{6}$/.test(String(v || "")) ? v : PRES_COLOR_DEFAULTS[k];
+  });
+  return out;
+};
+
 /* ---------- DESIGN PRESCRIPTION PDF (STEP FLOW) ---------- */
 
+// saved item (config) se form dobara bharo
+const hydratePresClinic = (item) => {
+  const c = item?.config?.clinic || null;
+  const base = {
+    clinicName: item?.clinicName || "",
+    clinicSubName: "",
+    logoUrl: billLogoDefault,
+    logoText: "",
+    address: "",
+    contact: "",
+    signText: "Dr. Sign & Stamp",
+  };
+  const merged = { ...base, ...(c || {}) };
+  merged.logoUrl =
+    c && "logoUrl" in c ? unslimImage(c.logoUrl, billLogoDefault) : billLogoDefault;
+  merged.colors = { ...PRES_COLOR_DEFAULTS, ...((c && c.colors) || {}) };
+  return merged;
+};
+
 function DesignPrescriptionPanel({
+  clientId,
   savedList,
   setSavedList,
   editingItem,
   clearEditingItem,
 }) {
-  const [clinic, setClinic] = useState(() => ({
-    clinicName: editingItem?.clinicName || "",
-    clinicSubName: "",
-    logoUrl: "",
-    logoText: "",
-    address: "",
-    contact: "",
-    signText: "Dr. Sign & Stamp",
-  }));
+  const [clinic, setClinic] = useState(() => hydratePresClinic(editingItem));
 
-  const [doctors, setDoctors] = useState([{ name: "", qual: "", role: "" }]);
+  const [doctors, setDoctors] = useState(() =>
+    Array.isArray(editingItem?.config?.doctors) &&
+    editingItem.config.doctors.length
+      ? editingItem.config.doctors
+      : [{ name: "", qual: "", role: "" }]
+  );
 
-  const [step, setStep] = useState(editingItem ? "preview" : "form");
+  const [step, setStep] = useState("form");
   const [selectedDesign, setSelectedDesign] = useState(
     editingItem?.design || null
   );
 
   const [generating, setGenerating] = useState(false);
-  const [generatedUrl, setGeneratedUrl] = useState(() => {
-    if (editingItem?.html) {
-      return URL.createObjectURL(
-        new Blob([editingItem.html], { type: "text/html" })
-      );
-    }
-    return "";
-  });
-  const [generatedHtml, setGeneratedHtml] = useState(
-    editingItem?.html || ""
-  );
+  const [saving, setSaving] = useState(false);
+  const [generatedUrl, setGeneratedUrl] = useState("");
+  const [generatedHtml, setGeneratedHtml] = useState("");
   const [error, setError] = useState("");
-  const [editingId, setEditingId] = useState(editingItem?.id || null);
-
-  // Sync when editingItem prop changes (user clicked Edit from table)
-  useEffect(() => {
-    if (editingItem && editingItem.id !== editingId) {
-      setEditingId(editingItem.id);
-      setClinic((p) => ({
-        ...p,
-        clinicName: editingItem.clinicName || p.clinicName,
-      }));
-      setSelectedDesign(editingItem.design || "classic");
-      setGeneratedHtml(editingItem.html || "");
-      setGeneratedUrl(
-        URL.createObjectURL(
-          new Blob([editingItem.html || ""], { type: "text/html" })
-        )
-      );
-      setStep("preview");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingItem]);
+  const editingId = editingItem?.id || null;
 
   const updateClinic = (key, value) =>
     setClinic((p) => ({ ...p, [key]: value }));
@@ -733,17 +959,20 @@ function DesignPrescriptionPanel({
     setStep("chooseDesign");
   };
 
-  const handleChooseDesign = (designKey) => {
+  const handleChooseDesign = async (designKey) => {
     setError("");
     setGenerating(true);
     setGeneratedUrl("");
     setGeneratedHtml("");
     try {
       const validDoctors = doctors.filter((d) => d.name.trim());
+      // logo ko base64 me badlo taaki saved / downloaded HTML me bhi dikhe
+      const logoData = await billToDataUrl(clinic.logoUrl);
+      const clinicForHtml = { ...clinic, logoUrl: logoData };
       const html =
         designKey === "modern"
-          ? buildModernPrescriptionHtml(clinic, validDoctors)
-          : buildClassicPrescriptionHtml(clinic, validDoctors);
+          ? buildModernPrescriptionHtml(clinicForHtml, validDoctors)
+          : buildClassicPrescriptionHtml(clinicForHtml, validDoctors);
       const blob = new Blob([html], { type: "text/html" });
       const url = URL.createObjectURL(blob);
       setSelectedDesign(designKey);
@@ -773,39 +1002,56 @@ function DesignPrescriptionPanel({
     setError("");
   };
 
-  // CREATE / SAVE (updates parent's savedList)
-  const handleCreateSave = () => {
-    if (!generatedHtml) return;
-    if (editingId) {
-      setSavedList((prev) =>
-        prev.map((item) =>
-          item.id === editingId
-            ? {
-                ...item,
-                clinicName: clinic.clinicName,
-                design: selectedDesign,
-                html: generatedHtml,
-                updatedAt: new Date().toISOString(),
-              }
-            : item
-        )
-      );
-      setEditingId(null);
-      if (clearEditingItem) clearEditingItem();
-    } else {
-      const newItem = {
-        id: Date.now(),
-        clinicName: clinic.clinicName,
-        design: selectedDesign,
-        html: generatedHtml,
-        createdAt: new Date().toISOString(),
-      };
-      setSavedList((prev) => [newItem, ...prev]);
+  // CREATE / SAVE -> PDF banao aur backend (multer) pe upload karo
+  const handleCreateSave = async () => {
+    if (!generatedHtml || saving) return;
+    if (!clientId) {
+      setError("Client ID missing — please log in again.");
+      return;
     }
-    setStep("form");
-    setSelectedDesign(null);
-    setGeneratedUrl("");
-    setGeneratedHtml("");
+    setSaving(true);
+    setError("");
+    try {
+      const pdfBlob = await htmlToPdfBlob(generatedHtml, ".page", 297);
+      const fd = new FormData();
+      fd.append("pdf", pdfBlob, customDocFileName(clinic.clinicName, "prescription"));
+      fd.append("title", clinic.clinicName);
+      fd.append("design", selectedDesign || "classic");
+      fd.append(
+        "config",
+        JSON.stringify({
+          clinic: {
+            ...clinic,
+            logoUrl: slimImage(clinic.logoUrl, billLogoDefault),
+          },
+          doctors,
+        })
+      );
+
+      const base = `${CUSTOMDOC_BASE}/custom-prescriptions/${encodeURIComponent(clientId)}`;
+      const res = editingId
+        ? await api.put(`${base}/${editingId}`, fd, { headers: customDocHeaders(clientId) })
+        : await api.post(base, fd, { headers: customDocHeaders(clientId) });
+
+      const saved = mapCustomDoc(res.data?.data || {});
+      if (editingId) {
+        setSavedList((prev) => prev.map((i) => (i.id === editingId ? saved : i)));
+        if (clearEditingItem) clearEditingItem();
+      } else {
+        setSavedList((prev) => [saved, ...prev]);
+      }
+      setStep("form");
+      setSelectedDesign(null);
+      setGeneratedUrl("");
+      setGeneratedHtml("");
+    } catch (err) {
+      console.error("Save prescription error:", err);
+      setError(
+        err.response?.data?.message || err.message || "Prescription save nahi ho paya."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   /* ---------- STEP 1: FORM ---------- */
@@ -845,45 +1091,14 @@ function DesignPrescriptionPanel({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-            <div>
-              <span className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                Clinic Logo (Image Upload)
-              </span>
-              <label className="flex items-center justify-center gap-2 h-10 px-3 rounded-lg border-2 border-dashed border-slate-300 bg-white hover:bg-indigo-50 hover:border-indigo-300 cursor-pointer text-xs font-semibold text-slate-600">
-                <FiUploadCloud className="w-4 h-4 text-indigo-500" />
-                {clinic.logoUrl ? "Change Logo" : "Upload Logo"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleLogoUpload}
-                />
-              </label>
-            </div>
-            <div className="flex items-center gap-3">
-              {clinic.logoUrl ? (
-                <div className="flex items-center gap-2">
-                  <img
-                    src={clinic.logoUrl}
-                    alt="Clinic Logo"
-                    className="h-10 w-10 object-contain rounded border border-slate-200 bg-white"
-                  />
-                  <button
-                    onClick={() => updateClinic("logoUrl", "")}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 hover:text-red-700"
-                  >
-                    <FiTrash2 className="w-3 h-3" />
-                    Remove
-                  </button>
-                </div>
-              ) : (
-                <span className="text-[11px] text-slate-400">
-                  Logo upload na ho to default symbol use hoga.
-                </span>
-              )}
-            </div>
-          </div>
+          <BillImageField
+            label="Clinic Logo (default: bill wala logo)"
+            value={clinic.logoUrl}
+            defaultValue={billLogoDefault}
+            onChange={(v) => updateClinic("logoUrl", v)}
+            onError={setError}
+            hint="Logo nahi hoga to neeche wala Default Logo Text dikhega."
+          />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field
@@ -906,6 +1121,57 @@ function DesignPrescriptionPanel({
             onChange={(v) => updateClinic("contact", v)}
             placeholder="e.g. For appointments, contact: +91 ..."
           />
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 space-y-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="text-xs font-bold uppercase text-slate-500">
+              Colours (har field ka color change karo)
+            </div>
+            <button
+              onClick={() => updateClinic("colors", { ...PRES_COLOR_DEFAULTS })}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-100"
+            >
+              <FiRefreshCw className="w-3 h-3" />
+              Reset colours
+            </button>
+          </div>
+
+          <div>
+            <div className="text-[11px] font-bold text-indigo-600 mb-2">
+              Classic Clinic Layout
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {PRES_CLASSIC_COLOR_FIELDS.map(([key, label]) => (
+                <BillColorField
+                  key={key}
+                  label={label}
+                  value={clinic.colors?.[key] || PRES_COLOR_DEFAULTS[key]}
+                  onChange={(v) =>
+                    updateClinic("colors", { ...(clinic.colors || {}), [key]: v })
+                  }
+                />
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[11px] font-bold text-indigo-600 mb-2">
+              Modern Split Layout
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {PRES_MODERN_COLOR_FIELDS.map(([key, label]) => (
+                <BillColorField
+                  key={key}
+                  label={label}
+                  value={clinic.colors?.[key] || PRES_COLOR_DEFAULTS[key]}
+                  onChange={(v) =>
+                    updateClinic("colors", { ...(clinic.colors || {}), [key]: v })
+                  }
+                />
+              ))}
+            </div>
+          </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 space-y-3">
@@ -1060,10 +1326,19 @@ function DesignPrescriptionPanel({
       <div className="flex items-center gap-2 flex-wrap">
         <button
           onClick={handleCreateSave}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg"
+          disabled={saving}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-60"
         >
-          <FiCheckCircle className="w-3.5 h-3.5" />
-          {editingId ? "Update Prescription" : "Create / Save Prescription"}
+          {saving ? (
+            <FiRefreshCw className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <FiCheckCircle className="w-3.5 h-3.5" />
+          )}
+          {saving
+            ? "Saving PDF…"
+            : editingId
+            ? "Update Prescription"
+            : "Create / Save Prescription"}
         </button>
 
         <button
@@ -1081,6 +1356,13 @@ function DesignPrescriptionPanel({
           Download HTML
         </button>
       </div>
+
+      {error && (
+        <div className="flex items-center gap-2 text-xs font-semibold text-red-600">
+          <FiXCircle className="w-4 h-4" />
+          {error}
+        </div>
+      )}
 
       {generating ? (
         <div className="py-12 flex flex-col items-center gap-3">
@@ -1118,14 +1400,57 @@ function DesignPrescriptionPanel({
 /* ---------- VIEW MODAL WITH DOWNLOAD & PRINT ---------- */
 
 function PrescriptionViewModal({ item, onClose }) {
-  const url = React.useMemo(
-    () => URL.createObjectURL(new Blob([item.html], { type: "text/html" })),
-    [item.html]
-  );
+  // config se HTML dobara banao (generate jaisa) — logo dataURL me taaki broken na dikhe
+  const [htmlPreview, setHtmlPreview] = useState("");
+  const pdfUrl = item.pdfPath ? customDocFileUrl(item.pdfPath) : "";
 
   useEffect(() => {
-    return () => URL.revokeObjectURL(url);
-  }, [url]);
+    let cancelled = false;
+    let objectUrl = "";
+
+    const build = async () => {
+      try {
+        const cfg = item?.config || null;
+        if (!cfg) {
+          if (!cancelled) setHtmlPreview("");
+          return;
+        }
+        const clinic = hydratePresClinic(item);
+        const doctors =
+          Array.isArray(cfg.doctors) && cfg.doctors.length
+            ? cfg.doctors
+            : [{ name: "", qual: "", role: "" }];
+        // logo ko data URL me convert — blob HTML me path nahi chalega
+        const logoData = await billToDataUrl(clinic.logoUrl);
+        const clinicForHtml = { ...clinic, logoUrl: logoData || "" };
+        const designKey = item.design || "classic";
+        const html =
+          designKey === "modern"
+            ? buildModernPrescriptionHtml(clinicForHtml, doctors)
+            : buildClassicPrescriptionHtml(clinicForHtml, doctors);
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+        if (cancelled) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        setHtmlPreview(objectUrl);
+      } catch {
+        if (!cancelled) setHtmlPreview("");
+      }
+    };
+
+    setHtmlPreview("");
+    build();
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [item]);
+
+  const url = htmlPreview || pdfUrl;
+  const isPdf = !htmlPreview && !!pdfUrl;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
@@ -1143,20 +1468,51 @@ function PrescriptionViewModal({ item, onClose }) {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => downloadHtmlFile(item.html, item.clinicName)}
-              className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100"
-            >
-              <FiDownload className="w-3.5 h-3.5" />
-              Download
-            </button>
-            <button
-              onClick={() => printHtmlUrl(url)}
-              className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
-            >
-              <FiDownload className="w-3.5 h-3.5" />
-              Print / PDF
-            </button>
+            {isPdf ? (
+              <>
+                <a
+                  href={pdfUrl}
+                  download={customDocFileName(item.clinicName, "prescription")}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100"
+                >
+                  <FiDownload className="w-3.5 h-3.5" />
+                  Download PDF
+                </a>
+                <a
+                  href={pdfUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+                >
+                  <FiEye className="w-3.5 h-3.5" />
+                  Open / Print
+                </a>
+              </>
+            ) : (
+              <>
+                {pdfUrl ? (
+                  <a
+                    href={pdfUrl}
+                    download={customDocFileName(item.clinicName, "prescription")}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100"
+                  >
+                    <FiDownload className="w-3.5 h-3.5" />
+                    Download PDF
+                  </a>
+                ) : null}
+                <button
+                  onClick={() => printHtmlUrl(url)}
+                  className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+                >
+                  <FiDownload className="w-3.5 h-3.5" />
+                  Print / PDF
+                </button>
+              </>
+            )}
             <button
               onClick={onClose}
               className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700"
@@ -1167,20 +1523,31 @@ function PrescriptionViewModal({ item, onClose }) {
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto bg-slate-100 p-4 flex justify-center">
-          <iframe
-            title="Saved Prescription Preview"
-            src={url}
-            className="bg-white shadow-lg border border-slate-300"
-            style={{
-              width: "210mm",
-              height: "297mm",
-              transform: "scale(0.75)",
-              transformOrigin: "top center",
-              marginBottom: "-70mm",
-            }}
-          />
-        </div>
+        {isPdf ? (
+          <div className="flex-1 overflow-auto bg-slate-100 p-4">
+            <iframe
+              title="Saved Prescription PDF"
+              src={url}
+              className="w-full bg-white shadow-lg border border-slate-300"
+              style={{ height: "75vh" }}
+            />
+          </div>
+        ) : (
+          <div className="flex-1 overflow-auto bg-slate-100 p-4 flex justify-center">
+            <iframe
+              title="Saved Prescription Preview"
+              src={url}
+              className="bg-white shadow-lg border border-slate-300"
+              style={{
+                width: "210mm",
+                height: "297mm",
+                transform: "scale(0.75)",
+                transformOrigin: "top center",
+                marginBottom: "-70mm",
+              }}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1217,6 +1584,7 @@ function DesignCard({ title, desc, badge, selected, onClick }) {
    ============================================================ */
 
 function buildClassicPrescriptionHtml(clinic, doctors) {
+  const C = presColors(clinic.colors);
   const safe = (v) =>
     String(v || "")
       .replace(/&/g, "&amp;")
@@ -1278,7 +1646,7 @@ function buildClassicPrescriptionHtml(clinic, doctors) {
     display: flex;
     align-items: center;
     gap: 10px;
-    border-bottom: 1.5px solid #2e8b9a;
+    border-bottom: 1.5px solid ${C.cAccent};
     padding-bottom: 6px;
     flex-shrink: 0;
   }
@@ -1286,11 +1654,11 @@ function buildClassicPrescriptionHtml(clinic, doctors) {
     width: 38px;
     height: 38px;
     border-radius: 50%;
-    border: 2px dashed #2e8b9a;
+    border: 2px dashed ${C.cAccent};
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #2e8b9a;
+    color: ${C.cAccent};
     font-weight: 700;
     font-size: 17px;
     flex-shrink: 0;
@@ -1304,45 +1672,46 @@ function buildClassicPrescriptionHtml(clinic, doctors) {
   .clinic-name {
     font-size: 21px;
     font-weight: 800;
-    color: #16708a;
+    color: ${C.cName};
     letter-spacing: 0.3px;
     line-height: 1.15;
   }
   .clinic-name small {
     font-size: 11px;
     font-weight: 700;
-    color: #16708a;
+    color: ${C.cName};
     margin-left: 4px;
   }
 
-  .fields { margin-top: 10px; font-size: 11px; flex-shrink: 0; }
+  .fields { margin-top: 10px; font-size: 11px; flex-shrink: 0; width: 100%; }
   .field-row {
     display: flex;
     align-items: flex-end;
-    gap: 16px;
+    gap: 12px;
     margin-bottom: 10px;
+    width: 100%;
   }
   .field { display: flex; align-items: flex-end; gap: 5px; min-width: 0; }
-  .field .lbl { white-space: nowrap; color: #374151; line-height: 1.2; flex-shrink: 0; }
+  .field .lbl { white-space: nowrap; color: ${C.cLabel}; line-height: 1.2; flex-shrink: 0; }
   .field .line {
     flex: 1 1 auto;
-    border-bottom: 1px solid #6b7280;
+    border-bottom: 1px solid ${C.cLine};
     height: 15px;
-    min-width: 30px;
+    min-width: 24px;
   }
 
-  .w-name { flex: 1 1 55%; }
-  .w-date { flex: 0 0 34%; }
-  .w-age { flex: 0 0 18%; }
-  .w-gender { flex: 0 0 24%; }
-  .w-mobile { flex: 1 1 30%; }
+  .w-name { flex: 1.7 1 0%; }
+  .w-date { flex: 1 1 0%; }
+  .w-age { flex: 0.75 1 0%; }
+  .w-gender { flex: 0.9 1 0%; }
+  .w-mobile { flex: 1.2 1 0%; }
   .w-diagnosis { flex: 1 1 100%; }
-  .w-temp { flex: 0 0 18%; }
-  .w-bp { flex: 0 0 22%; }
-  .w-pr { flex: 0 0 16%; }
-  .w-weight { flex: 1 1 20%; }
+  .w-temp { flex: 1 1 0%; }
+  .w-bp { flex: 1 1 0%; }
+  .w-pr { flex: 1 1 0%; }
+  .w-weight { flex: 1 1 0%; }
 
-  .divider { border-top: 1.5px solid #2e8b9a; margin: 6px 0 0; flex-shrink: 0; }
+  .divider { border-top: 1.5px solid ${C.cAccent}; margin: 6px 0 0; flex-shrink: 0; }
 
   .body { display: flex; flex: 1 1 auto; min-height: 0; }
   .left {
@@ -1355,12 +1724,12 @@ function buildClassicPrescriptionHtml(clinic, doctors) {
   .doc-name {
     font-size: 11.5px;
     font-weight: 800;
-    color: #1d4ed8;
+    color: ${C.cDocName};
     letter-spacing: 0.2px;
     line-height: 1.2;
   }
-  .doc-qual { font-size: 9.5px; font-weight: 700; color: #111827; margin-top: 1px; }
-  .doc-role { font-size: 9px; color: #374151; line-height: 1.25; margin-top: 1px; }
+  .doc-qual { font-size: 9.5px; font-weight: 700; color: ${C.cDocQual}; margin-top: 1px; }
+  .doc-role { font-size: 9px; color: ${C.cDocRole}; line-height: 1.25; margin-top: 1px; }
 
   .right { width: 67%; padding: 10px 0 0 14px; position: relative; }
 
@@ -1368,7 +1737,7 @@ function buildClassicPrescriptionHtml(clinic, doctors) {
     font-family: Georgia, "Times New Roman", serif;
     font-size: 28px;
     font-weight: 400;
-    color: #374151;
+    color: ${C.cRx};
     line-height: 1;
     letter-spacing: 0.5px;
   }
@@ -1385,17 +1754,17 @@ function buildClassicPrescriptionHtml(clinic, doctors) {
     right: 8px;
     bottom: 4mm;
     font-size: 10.5px;
-    color: #16708a;
+    color: ${C.cSign};
     font-weight: 700;
   }
 
   .footer {
-    border-top: 1.5px solid #2e8b9a;
+    border-top: 1.5px solid ${C.cAccent};
     padding-top: 4px;
     text-align: center;
     font-size: 9px;
     font-weight: 700;
-    color: #111827;
+    color: ${C.cFooter};
     line-height: 1.35;
     flex-shrink: 0;
   }
@@ -1462,6 +1831,7 @@ function buildClassicPrescriptionHtml(clinic, doctors) {
    ============================================================ */
 
 function buildModernPrescriptionHtml(clinic, doctors) {
+  const C = presColors(clinic.colors);
   const safe = (v) =>
     String(v || "")
       .replace(/&/g, "&amp;")
@@ -1525,8 +1895,8 @@ function buildModernPrescriptionHtml(clinic, doctors) {
 
   .sidebar {
     width: 58mm;
-    background: #0f172a;
-    color: #ffffff;
+    background: ${C.mSideBg};
+    color: ${C.mSideText};
     padding: 12mm 6mm 10mm 6mm;
     display: flex;
     flex-direction: column;
@@ -1552,11 +1922,11 @@ function buildModernPrescriptionHtml(clinic, doctors) {
     width: 38px;
     height: 38px;
     border-radius: 8px;
-    border: 2px dashed #93c5fd;
+    border: 2px dashed ${C.mSideAccent};
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #93c5fd;
+    color: ${C.mSideAccent};
     font-weight: 700;
     font-size: 18px;
     flex-shrink: 0;
@@ -1577,7 +1947,7 @@ function buildModernPrescriptionHtml(clinic, doctors) {
     font-weight: 700;
     letter-spacing: 1px;
     text-transform: uppercase;
-    color: #93c5fd;
+    color: ${C.mSideAccent};
     margin-top: 16px;
     margin-bottom: 6px;
     padding-bottom: 3px;
@@ -1587,13 +1957,13 @@ function buildModernPrescriptionHtml(clinic, doctors) {
   .sidebar .doc-name {
     font-size: 10px;
     font-weight: 800;
-    color: #ffffff;
+    color: ${C.mSideText};
     line-height: 1.2;
   }
   .sidebar .doc-qual {
     font-size: 8.5px;
     font-weight: 700;
-    color: #93c5fd;
+    color: ${C.mSideAccent};
     margin-top: 1px;
   }
   .sidebar .doc-role {
@@ -1616,14 +1986,14 @@ function buildModernPrescriptionHtml(clinic, doctors) {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    border-bottom: 2px solid #0f172a;
+    border-bottom: 2px solid ${C.mTitle};
     padding-bottom: 6px;
     flex-shrink: 0;
   }
   .main-title {
     font-size: 20px;
     font-weight: 800;
-    color: #0f172a;
+    color: ${C.mTitle};
     letter-spacing: 0.2px;
     line-height: 1.1;
   }
@@ -1636,7 +2006,7 @@ function buildModernPrescriptionHtml(clinic, doctors) {
     font-family: Georgia, "Times New Roman", serif;
     font-size: 22px;
     font-weight: 400;
-    color: #0f172a;
+    color: ${C.mTitle};
     line-height: 1;
   }
   .rx-badge sub {
@@ -1666,7 +2036,7 @@ function buildModernPrescriptionHtml(clinic, doctors) {
   }
   .p-row .lbl {
     white-space: nowrap;
-    color: #64748b;
+    color: ${C.mLabel};
     font-weight: 700;
     font-size: 9px;
     text-transform: uppercase;
@@ -1675,7 +2045,7 @@ function buildModernPrescriptionHtml(clinic, doctors) {
   }
   .p-row .line {
     flex: 1 1 auto;
-    border-bottom: 1px dotted #64748b;
+    border-bottom: 1px dotted ${C.mLine};
     height: 13px;
     min-width: 24px;
   }
@@ -1700,14 +2070,14 @@ function buildModernPrescriptionHtml(clinic, doctors) {
   .v-row .lbl {
     font-size: 8.5px;
     font-weight: 700;
-    color: #64748b;
+    color: ${C.mLabel};
     text-transform: uppercase;
     letter-spacing: 0.3px;
     flex-shrink: 0;
   }
   .v-row .line {
     flex: 1 1 auto;
-    border-bottom: 1px dotted #64748b;
+    border-bottom: 1px dotted ${C.mLine};
     height: 12px;
     min-width: 16px;
   }
@@ -1743,24 +2113,24 @@ function buildModernPrescriptionHtml(clinic, doctors) {
     bottom: 4mm;
     font-size: 10px;
     font-weight: 700;
-    color: #0f172a;
-    border-top: 1px solid #0f172a;
+    color: ${C.mTitle};
+    border-top: 1px solid ${C.mTitle};
     padding-top: 4px;
     min-width: 120px;
     text-align: center;
   }
 
   .footer {
-    background: #f8fafc;
+    background: ${C.mFooterBg};
     border-top: 1px solid #e2e8f0;
     padding: 6px 10mm;
     font-size: 8.5px;
-    color: #475569;
+    color: ${C.mFooterText};
     line-height: 1.4;
     text-align: center;
     flex-shrink: 0;
   }
-  .footer strong { color: #0f172a; }
+  .footer strong { color: ${C.mTitle}; }
 
   @media print {
     .page { margin: 0; }
@@ -1871,23 +2241,19 @@ const DEFAULT_BILL_CONFIG = {
   paperSize: "half",
 };
 
-// Preview ke liye sample data (real bill me patient/service data OpManagement se aata hai)
+// Preview me sirf STRUCTURE dikhta hai — patient / amount / date jaisa data real bill banate waqt OpManagement se aata hai
 const SAMPLE_BILL = {
-  patientTitle: "Mr.",
-  patientName: "Ravi Kumar",
-  patientAge: 32,
-  patientGender: "Male",
-  patientPhone: "98XXXXXX10",
-  doctorName: "Dr. Vishnu Priya D",
-  paymentType: "Cash",
-  billedBy: "Admin",
-  discount: 50,
-  balanceAmount: 0,
-  items: [
-    { name: "Doctor Consultation", amount: 500 },
-    { name: "CBC Test", amount: 350 },
-    { name: "Paracetamol 500mg", amount: 60 },
-  ],
+  patientTitle: "",
+  patientName: "",
+  patientAge: "",
+  patientGender: "",
+  patientPhone: "",
+  doctorName: "",
+  paymentType: "",
+  billedBy: "",
+  discount: null,
+  balanceAmount: null,
+  items: [1, 2, 3, 4, 5].map(() => ({ name: "", amount: null })),
 };
 
 const billSafe = (v) =>
@@ -1931,14 +2297,16 @@ const billNumberToWords = (num) => {
   return convert(Math.round(num)) + " Rupees Only";
 };
 
-// Image ko base64 me convert karo (taaki saved / downloaded HTML me bhi dikhe)
 const billToDataUrl = (src) =>
   new Promise((resolve) => {
     if (!src) return resolve("");
     if (String(src).startsWith("data:")) return resolve(src);
     try {
       const img = new Image();
-      img.crossOrigin = "Anonymous";
+      const isSameOrigin =
+        src.startsWith("/") ||
+        src.startsWith(window.location.origin);
+      if (!isSameOrigin) img.crossOrigin = "Anonymous";
       img.onload = () => {
         try {
           const canvas = document.createElement("canvas");
@@ -1956,6 +2324,8 @@ const billToDataUrl = (src) =>
       resolve(src);
     }
   });
+
+
 
 const billPaginate = (count, perFull, perLast) => {
   const chunks = [];
@@ -1981,13 +2351,16 @@ function buildBillSettingsHtml(cfg, design, logoData, stampData) {
 
   const s = SAMPLE_BILL;
   const items = s.items;
-  const gross = items.reduce((t, i) => t + (Number(i.amount) || 0), 0);
-  const disc = Number(s.discount) || 0;
-  const net = gross - disc;
-  const due = Number(s.balanceAmount) || 0;
-  const invNo = `${billSafe(cfg.invoicePrefix || "TH")}${new Date().getFullYear()}01`;
-  const dateStr = billFmtDate(new Date());
-  const patientAddr = billSafe(cfg.defaultPatientAddress || "N/A");
+  // structure-only preview: amounts / invoice no / date / patient details khali rehte hain
+  const gross = null;
+  const disc = null;
+  const net = null;
+  const due = null;
+  const num = (n) => (n == null ? "" : Number(n).toFixed(2));
+  const money = (n) => (n == null ? "&nbsp;" : `₹ ${Number(n).toFixed(2)}`);
+  const invNo = "";
+  const dateStr = "";
+  const patientAddr = "";
   const chunks = billPaginate(items.length, perFull, perLast);
   const totalPages = chunks.length;
 
@@ -2025,16 +2398,16 @@ function buildBillSettingsHtml(cfg, design, logoData, stampData) {
   /* ---------------- CLASSIC (OP bill jaisa) ---------------- */
   if (design !== "modern") {
     const cell =
-      "padding:2px 6px; border-bottom:1px solid #ccc; font-size:10.5px; font-weight:normal; line-height:1.25;";
+      "padding:2px 6px; height:20px; border-bottom:1px solid #ccc; font-size:10.5px; font-weight:normal; line-height:1.25;";
     const rowsHtml = items.map((it, i) => {
       const amt = Number(it.amount) || 0;
       return `
         <tr style="page-break-inside:avoid;">
           <td style="${cell} text-align:center;">${i + 1}</td>
-          <td style="${cell} text-align:left;">${billSafe(it.name)}</td>
-          <td style="${cell} text-align:center;">₹ ${amt.toFixed(2)}</td>
-          <td style="${cell} text-align:center;">₹ 0.00</td>
-          <td style="${cell} text-align:left; padding-left:40px;">₹ ${amt.toFixed(2)}</td>
+          <td style="${cell} text-align:left;">${billSafe(it.name) || "&nbsp;"}</td>
+          <td style="${cell} text-align:center;">${money(it.amount)}</td>
+          <td style="${cell} text-align:center;">&nbsp;</td>
+          <td style="${cell} text-align:left; padding-left:40px;">${money(it.amount)}</td>
         </tr>`;
     });
 
@@ -2058,11 +2431,11 @@ function buildBillSettingsHtml(cfg, design, logoData, stampData) {
             <div class="bill-to-title">Bill To</div>
             <div class="bill-to-grid">
               <div class="bill-col-left">
-                <div class="bill-field">Name: <span class="val-bold">${billSafe(s.patientTitle)} ${billSafe(s.patientName)}</span></div>
+                <div class="bill-field">Name: <span class="val-bold">&nbsp;</span></div>
                 <div class="bill-field">Address: <span class="address-val">${patientAddr}</span></div>
               </div>
               <div class="bill-col-right">
-                <div class="bill-field">Age/Gen: <span class="val-bold">${s.patientAge} years/${billSafe(s.patientGender)}</span></div>
+                <div class="bill-field">Age/Gen: <span class="val-bold">&nbsp;</span></div>
                 <div class="bill-field">Phone: <span>${billSafe(s.patientPhone)}</span></div>
                 <div class="bill-field">Doctor: <span>${billSafe(s.doctorName)}</span></div>
               </div>
@@ -2087,20 +2460,20 @@ function buildBillSettingsHtml(cfg, design, logoData, stampData) {
                   ? `
               <tr class="calc-row">
                 <td colspan="2" style="text-align:right; color:#555;">Total:</td>
-                <td style="font-weight:normal;">₹ ${gross.toFixed(2)}</td>
-                <td style="font-weight:bold;">₹ ${disc.toFixed(2)}</td>
-                <td style="text-align:left; padding-left:40px; font-weight:bold;">₹ ${net.toFixed(2)}</td>
+                <td style="font-weight:normal;">${money(gross)}</td>
+                <td style="font-weight:bold;">${money(disc)}</td>
+                <td style="text-align:left; padding-left:40px; font-weight:bold;">${money(net)}</td>
               </tr>
               <tr>
                 <td colspan="5" style="padding-top:4px; border-bottom:none;">
                   <div style="display:flex; justify-content:space-between; align-items:flex-start; width:100%;">
                     <div style="width:50%; text-align:left;">
-                      <div class="amount-words-box">Amount in Words: <span style="font-weight:normal;">${billNumberToWords(net)}</span></div>
+                      <div class="amount-words-box">Amount in Words: <span style="font-weight:normal;"></span></div>
                       <div style="font-size:10px; font-weight:bold; color:#333;">Payment Type: <span style="font-weight:normal;">${billSafe(s.paymentType)}</span></div>
                     </div>
                     <div style="width:50%; display:flex; flex-direction:column; align-items:flex-end; padding-right:3%;">
-                      <div class="net-payable-text" style="font-weight:900; font-size:13px;">Net Payable: ₹ ${net.toFixed(2)}</div>
-                      <div class="due-box" style="padding-right:12%; font-weight:900;">Balance / Due: ₹ ${due.toFixed(2)}</div>
+                      <div class="net-payable-text" style="font-weight:900; font-size:13px;">Net Payable: ₹ ${num(net)}</div>
+                      <div class="due-box" style="padding-right:12%; font-weight:900;">Balance / Due: ₹ ${num(due)}</div>
                     </div>
                   </div>
                 </td>
@@ -2185,16 +2558,16 @@ ${chunks.map((c, i) => buildPage(c, i + 1)).join("")}
   }
 
   /* ---------------- MODERN BAND ---------------- */
-  const mCell = "padding:5px 8px; font-size:11px; border-bottom:1px solid #e5e7eb;";
+  const mCell = "padding:5px 8px; height:22px; font-size:11px; border-bottom:1px solid #e5e7eb;";
   const mRows = items.map((it, i) => {
     const amt = Number(it.amount) || 0;
     return `
       <tr style="background:${i % 2 ? "#f8fafc" : "#fff"};">
         <td style="${mCell} text-align:center;">${i + 1}</td>
-        <td style="${mCell} text-align:left;">${billSafe(it.name)}</td>
-        <td style="${mCell} text-align:right;">₹ ${amt.toFixed(2)}</td>
-        <td style="${mCell} text-align:right;">₹ 0.00</td>
-        <td style="${mCell} text-align:right; font-weight:bold;">₹ ${amt.toFixed(2)}</td>
+        <td style="${mCell} text-align:left;">${billSafe(it.name) || "&nbsp;"}</td>
+        <td style="${mCell} text-align:right;">${money(it.amount)}</td>
+        <td style="${mCell} text-align:right;">&nbsp;</td>
+        <td style="${mCell} text-align:right; font-weight:bold;">${money(it.amount)}</td>
       </tr>`;
   });
 
@@ -2220,8 +2593,8 @@ ${chunks.map((c, i) => buildPage(c, i + 1)).join("")}
         <div class="cards">
           <div class="card">
             <div class="card-t">Billed To</div>
-            <div class="row"><span>Name</span><b>${billSafe(s.patientTitle)} ${billSafe(s.patientName)}</b></div>
-            <div class="row"><span>Age / Gender</span><b>${s.patientAge} yrs / ${billSafe(s.patientGender)}</b></div>
+            <div class="row"><span>Name</span><b>&nbsp;</b></div>
+            <div class="row"><span>Age / Gender</span><b>&nbsp;</b></div>
             <div class="row"><span>Phone</span><b>${billSafe(s.patientPhone)}</b></div>
             <div class="row"><span>Address</span><b>${patientAddr}</b></div>
           </div>
@@ -2257,12 +2630,12 @@ ${chunks.map((c, i) => buildPage(c, i + 1)).join("")}
             isLast
               ? `
           <div class="totals">
-            <div class="words">Amount in Words:<br/><b>${billNumberToWords(net)}</b></div>
+            <div class="words">Amount in Words:<br/><b>&nbsp;</b></div>
             <div class="tbox">
-              <div class="trow"><span>Total</span><b>₹ ${gross.toFixed(2)}</b></div>
-              <div class="trow"><span>Discount</span><b>₹ ${disc.toFixed(2)}</b></div>
-              <div class="net">Net Payable: ₹ ${net.toFixed(2)}</div>
-              <div class="due">Balance / Due: ₹ ${due.toFixed(2)}</div>
+              <div class="trow"><span>Total</span><b>${money(gross)}</b></div>
+              <div class="trow"><span>Discount</span><b>${money(disc)}</b></div>
+              <div class="net">Net Payable: ₹ ${num(net)}</div>
+              <div class="due">Balance / Due: ₹ ${num(due)}</div>
             </div>
           </div>`
               : ""
@@ -2343,34 +2716,60 @@ ${chunks.map((c, i) => buildModernPage(c, i + 1)).join("")}
 </html>`;
 }
 
-function BillSettingsPanel() {
-  const [savedList, setSavedList] = useState(() => {
-    try {
-      const raw = localStorage.getItem(BILL_SAVED_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
+function BillSettingsPanel({ clientId }) {
+  const [savedList, setSavedList] = useState([]);
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState("");
   const [viewingItem, setViewingItem] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
 
-  // Saved bills ko browser me yaad rakho (quota full ho to silently ignore)
-  useEffect(() => {
-    try {
-      localStorage.setItem(BILL_SAVED_KEY, JSON.stringify(savedList));
-    } catch (e) {
-      console.warn("Saved bills localStorage me save nahi ho paye:", e);
+  // server se saved bills lao
+  const loadSaved = useCallback(async () => {
+    if (!clientId) {
+      setListError("Client ID missing — please log in again.");
+      return;
     }
-  }, [savedList]);
+    setListLoading(true);
+    setListError("");
+    try {
+      const res = await api.get(
+        `${CUSTOMDOC_BASE}/custom-bills/${encodeURIComponent(clientId)}`,
+        { headers: { "x-client-id": clientId } }
+      );
+      const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+      setSavedList(rows.map(mapCustomDoc));
+    } catch (err) {
+      console.error("Saved bills fetch error:", err);
+      setListError(
+        err.response?.data?.message || err.message || "Failed to load saved bills"
+      );
+    } finally {
+      setListLoading(false);
+    }
+  }, [clientId]);
 
-  const handleDelete = (id) => {
+  useEffect(() => {
+    loadSaved();
+  }, [loadSaved]);
+
+
+
+const handleBillDelete = async (id) => {
+  if (!window.confirm("Is bill ko delete karna hai?")) return;
+  try {
+    const res = await fetch(
+      `http://localhost:5001/api/customdoc/delete-bills/${id}`,
+      { method: "DELETE" }
+    );
+    if (!res.ok) throw new Error((await res.json()).message || "Delete failed");
     setSavedList((prev) => prev.filter((i) => i.id !== id));
     setViewingItem((c) => (c && c.id === id ? null : c));
     setEditingItem((c) => (c && c.id === id ? null : c));
-  };
-
+  } catch (err) {
+    console.error("Delete bill error:", err);
+    setListError(err.message || "Delete failed");
+  }
+};
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -2390,16 +2789,36 @@ function BillSettingsPanel() {
 
       <DesignBillPanel
         key={editingItem ? `edit-${editingItem.id}` : "new"}
+        clientId={clientId}
         setSavedList={setSavedList}
         editingItem={editingItem}
         clearEditingItem={() => setEditingItem(null)}
       />
 
+      {listLoading && (
+        <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600">
+          <FiRefreshCw className="w-3.5 h-3.5 animate-spin" />
+          Saved bills load ho rahe hain…
+        </div>
+      )}
+      {listError && (
+        <div className="flex items-center gap-2 text-xs font-semibold text-red-600">
+          <FiXCircle className="w-4 h-4" />
+          {listError}
+          <button
+            onClick={loadSaved}
+            className="underline text-indigo-600 hover:text-indigo-700"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       <SavedBillsTable
         items={savedList}
         onView={setViewingItem}
         onEdit={setEditingItem}
-        onDelete={handleDelete}
+        onDelete={handleBillDelete}
       />
 
       {viewingItem && (
@@ -2600,15 +3019,22 @@ function BillColorField({ label, value, onChange }) {
 
 /* ---------- DESIGN BILL (STEP FLOW: form -> design -> preview) ---------- */
 
-function DesignBillPanel({ setSavedList, editingItem, clearEditingItem }) {
-  const [cfg, setCfg] = useState(() => ({
-    ...DEFAULT_BILL_CONFIG,
-    ...(editingItem?.config || {}),
-  }));
-  const [step, setStep] = useState(editingItem ? "preview" : "form");
+// saved bill (config) se form dobara bharo
+const hydrateBillCfg = (item) => {
+  const c = item?.config || null;
+  const base = { ...DEFAULT_BILL_CONFIG, ...(c || {}) };
+  if (c && "logoUrl" in c) base.logoUrl = unslimImage(c.logoUrl, billLogoDefault);
+  if (c && "stampUrl" in c) base.stampUrl = unslimImage(c.stampUrl, billStampDefault);
+  return base;
+};
+
+function DesignBillPanel({ clientId, setSavedList, editingItem, clearEditingItem }) {
+  const [cfg, setCfg] = useState(() => hydrateBillCfg(editingItem));
+  const [step, setStep] = useState("form");
   const [selectedDesign, setSelectedDesign] = useState(editingItem?.design || null);
   const [generating, setGenerating] = useState(false);
-  const [generatedHtml, setGeneratedHtml] = useState(editingItem?.html || "");
+  const [saving, setSaving] = useState(false);
+  const [generatedHtml, setGeneratedHtml] = useState("");
   const [generatedUrl, setGeneratedUrl] = useState("");
   const [error, setError] = useState("");
   const editingId = editingItem?.id || null;
@@ -2674,40 +3100,52 @@ function DesignBillPanel({ setSavedList, editingItem, clearEditingItem }) {
     setError("");
   };
 
-  const handleCreateSave = () => {
-    if (!generatedHtml) return;
-    if (editingId) {
-      setSavedList((prev) =>
-        prev.map((item) =>
-          item.id === editingId
-            ? {
-                ...item,
-                companyName: cfg.companyName,
-                design: selectedDesign,
-                html: generatedHtml,
-                config: cfg,
-                updatedAt: new Date().toISOString(),
-              }
-            : item
-        )
-      );
-      if (clearEditingItem) clearEditingItem();
-    } else {
-      setSavedList((prev) => [
-        {
-          id: Date.now(),
-          companyName: cfg.companyName,
-          design: selectedDesign,
-          html: generatedHtml,
-          config: cfg,
-          createdAt: new Date().toISOString(),
-        },
-        ...prev,
-      ]);
+  // CREATE / SAVE -> PDF banao aur backend (multer) pe upload karo
+  const handleCreateSave = async () => {
+    if (!generatedHtml || saving) return;
+    if (!clientId) {
+      setError("Client ID missing — please log in again.");
+      return;
     }
-    setStep("form");
-    setSelectedDesign(null);
-    setGeneratedHtml("");
+    setSaving(true);
+    setError("");
+    try {
+      const pageHmm = cfg.paperSize === "full" ? 297 : 147.6;
+      const pdfBlob = await htmlToPdfBlob(generatedHtml, ".a4-paper, .paper", pageHmm);
+      const fd = new FormData();
+      fd.append("pdf", pdfBlob, customDocFileName(cfg.companyName, "bill"));
+      fd.append("title", cfg.companyName);
+      fd.append("design", selectedDesign || "classic");
+      fd.append(
+        "config",
+        JSON.stringify({
+          ...cfg,
+          logoUrl: slimImage(cfg.logoUrl, billLogoDefault),
+          stampUrl: slimImage(cfg.stampUrl, billStampDefault),
+        })
+      );
+
+      const base = `${CUSTOMDOC_BASE}/custom-bills/${encodeURIComponent(clientId)}`;
+      const res = editingId
+        ? await api.put(`${base}/${editingId}`, fd, { headers: customDocHeaders(clientId) })
+        : await api.post(base, fd, { headers: customDocHeaders(clientId) });
+
+      const saved = mapCustomDoc(res.data?.data || {});
+      if (editingId) {
+        setSavedList((prev) => prev.map((i) => (i.id === editingId ? saved : i)));
+        if (clearEditingItem) clearEditingItem();
+      } else {
+        setSavedList((prev) => [saved, ...prev]);
+      }
+      setStep("form");
+      setSelectedDesign(null);
+      setGeneratedHtml("");
+    } catch (err) {
+      console.error("Save bill error:", err);
+      setError(err.response?.data?.message || err.message || "Bill save nahi ho paya.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   /* ---------- STEP 1: FORM ---------- */
@@ -2976,10 +3414,15 @@ function DesignBillPanel({ setSavedList, editingItem, clearEditingItem }) {
       <div className="flex items-center gap-2 flex-wrap">
         <button
           onClick={handleCreateSave}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg"
+          disabled={saving}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-60"
         >
-          <FiCheckCircle className="w-3.5 h-3.5" />
-          {editingId ? "Update Bill" : "Create / Save Bill"}
+          {saving ? (
+            <FiRefreshCw className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <FiCheckCircle className="w-3.5 h-3.5" />
+          )}
+          {saving ? "Saving PDF…" : editingId ? "Update Bill" : "Create / Save Bill"}
         </button>
         <button
           onClick={() => printHtmlUrl(generatedUrl)}
@@ -2997,12 +3440,19 @@ function DesignBillPanel({ setSavedList, editingItem, clearEditingItem }) {
         </button>
       </div>
 
+      {error && (
+        <div className="flex items-center gap-2 text-xs font-semibold text-red-600">
+          <FiXCircle className="w-4 h-4" />
+          {error}
+        </div>
+      )}
+
       {generatedUrl && (
         <div className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-100 p-4">
           <div className="px-1 pb-2 text-xs font-semibold text-slate-600">
             Bill Preview ({selectedDesign === "modern" ? "Modern Band" : "Classic Invoice"})
             {" · "}
-            <span className="font-normal text-slate-500">sample patient data ke saath</span>
+            <span className="font-normal text-slate-500">sirf structure — data real bill me aayega</span>
           </div>
           <div className="w-full flex justify-center overflow-auto">
             <iframe
@@ -3025,16 +3475,70 @@ function DesignBillPanel({ setSavedList, editingItem, clearEditingItem }) {
 }
 
 /* ---------- BILL VIEW MODAL ---------- */
-
 function BillViewModal({ item, onClose }) {
-  const url = React.useMemo(
-    () => URL.createObjectURL(new Blob([item.html], { type: "text/html" })),
-    [item.html]
-  );
+  // PDF ki jagah config se HTML dobara banao (generate jaisa dikhega)
+  // logo/stamp ko unslim + dataURL me convert karo taaki generate preview jaisa dikhe
+  const [htmlPreview, setHtmlPreview] = useState("");
+  const [previewReady, setPreviewReady] = useState(false);
 
   useEffect(() => {
-    return () => URL.revokeObjectURL(url);
-  }, [url]);
+    let cancelled = false;
+    let objectUrl = "";
+
+    const build = async () => {
+      try {
+        const cfg = item?.config || null;
+        if (!cfg) {
+          if (!cancelled) {
+            setHtmlPreview("");
+            setPreviewReady(true);
+          }
+          return;
+        }
+        const cfgMerged = { ...DEFAULT_BILL_CONFIG, ...cfg };
+        // saved config me "__default__" marker ho sakta hai — default image wapas lao
+        const logoSrc = unslimImage(cfgMerged.logoUrl, billLogoDefault);
+        const stampSrc = unslimImage(cfgMerged.stampUrl, billStampDefault);
+        // generate flow jaisa data URL me convert karo taaki blob HTML me images load hon
+        const [logoData, stampData] = await Promise.all([
+          billToDataUrl(logoSrc),
+          billToDataUrl(stampSrc),
+        ]);
+        if (cancelled) return;
+        const html = buildBillSettingsHtml(
+          cfgMerged,
+          item.design || "classic",
+          logoData || "",
+          stampData || ""
+        );
+        objectUrl = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+        if (cancelled) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        setHtmlPreview(objectUrl);
+        setPreviewReady(true);
+      } catch {
+        if (!cancelled) {
+          setHtmlPreview("");
+          setPreviewReady(true);
+        }
+      }
+    };
+
+    setPreviewReady(false);
+    setHtmlPreview("");
+    build();
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [item]);
+
+  const pdfUrl = item.pdfPath ? customDocFileUrl(item.pdfPath) : "";
+  const url = htmlPreview || pdfUrl;
+  const isPdf = !htmlPreview && !!pdfUrl;
 
   const pageHmm = item.config?.paperSize === "full" ? 297 : 148;
   const scale = 0.75;
@@ -3053,20 +3557,48 @@ function BillViewModal({ item, onClose }) {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => downloadHtmlFile(item.html, `${item.companyName}-bill`)}
-              className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100"
-            >
-              <FiDownload className="w-3.5 h-3.5" />
-              Download
-            </button>
-            <button
-              onClick={() => printHtmlUrl(url)}
-              className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
-            >
-              <FiDownload className="w-3.5 h-3.5" />
-              Print / PDF
-            </button>
+            {isPdf ? (
+              <>
+                <a
+                  href={pdfUrl}
+                  download={customDocFileName(item.companyName, "bill")}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100"
+                >
+                  <FiDownload className="w-3.5 h-3.5" />
+                  Download PDF
+                </a>
+                <a
+                  href={pdfUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+                >
+                  <FiEye className="w-3.5 h-3.5" />
+                  Open / Print
+                </a>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() =>
+                    downloadHtmlFile(item.html, `${item.companyName}-bill`)
+                  }
+                  className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100"
+                >
+                  <FiDownload className="w-3.5 h-3.5" />
+                  Download
+                </button>
+                <button
+                  onClick={() => printHtmlUrl(url)}
+                  className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+                >
+                  <FiDownload className="w-3.5 h-3.5" />
+                  Print / PDF
+                </button>
+              </>
+            )}
             <button
               onClick={onClose}
               className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700"
@@ -3077,20 +3609,31 @@ function BillViewModal({ item, onClose }) {
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto bg-slate-100 p-4 flex justify-center">
-          <iframe
-            title="Saved Bill Preview"
-            src={url}
-            className="bg-white shadow-lg border border-slate-300"
-            style={{
-              width: "210mm",
-              height: `${pageHmm}mm`,
-              transform: `scale(${scale})`,
-              transformOrigin: "top center",
-              marginBottom: `-${((1 - scale) * pageHmm).toFixed(1)}mm`,
-            }}
-          />
-        </div>
+        {isPdf ? (
+          <div className="flex-1 overflow-auto bg-slate-100 p-4">
+            <iframe
+              title="Saved Bill PDF"
+              src={url}
+              className="w-full bg-white shadow-lg border border-slate-300"
+              style={{ height: "75vh" }}
+            />
+          </div>
+        ) : (
+          <div className="flex-1 overflow-auto bg-slate-100 p-4 flex justify-center">
+            <iframe
+              title="Saved Bill Preview"
+              src={url}
+              className="bg-white shadow-lg border border-slate-300"
+              style={{
+                width: "210mm",
+                height: `${pageHmm}mm`,
+                transform: `scale(${scale})`,
+                transformOrigin: "top center",
+                marginBottom: `-${((1 - scale) * pageHmm).toFixed(1)}mm`,
+              }}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

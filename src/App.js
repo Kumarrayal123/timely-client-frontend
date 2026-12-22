@@ -269,6 +269,7 @@ import Prescription from "./Components/Prescription.jsx"
 import Bill from "./Components/Bill.jsx"
 import Settings from "./Pages/Settings.js"
 import MyPlans from "./Pages/MyPlans.js";
+import TimelySuitePricing from "./Pages/TimelySuitePricing.js"
 
 // 🔥 NEW: Global Session Guard Component with Activity Monitoring
 const SessionGuard = ({ children }) => {
@@ -360,7 +361,8 @@ function App() {
       <Route path ="/timely-ayurveda" element={<Ayurveda />}></Route>
       <Route path ="/timely-homeopathy" element={<Homeopathy />}></Route>
       <Route path ="/clinet-deatils" element={<ClientDetails/>}></Route>
-      
+      <Route path ="/pricing" element={<TimelySuitePricing />}></Route>
+
       {/* ===== EMPLOYEE LAYOUT ROUTES (Wrapped with SessionGuard) ===== */}
       <Route path="/employeedashboard" element={<SessionGuard><EmployeeLayout><EmployeeDashboard /></EmployeeLayout></SessionGuard>} />
       <Route path="/leave-application" element={<SessionGuard><EmployeeLayout><LeaveApplication /></EmployeeLayout></SessionGuard>} />
