@@ -1995,9 +1995,6 @@ export default function DoctorManagement() {
       }
       if (isDoctorUser) doctorsData = doctorsData.filter(isOwnDoctorRecord);
       setDoctors(doctorsData);
-      if (doctorsData.length > 0 && !isDoctorUser) {
-        showToast(`Loaded ${doctorsData.length} doctors successfully!`);
-      }
     } catch (err) {
       setDoctors([]);
       setError(err.response?.data?.message || "Failed to fetch doctor records");
@@ -2479,9 +2476,7 @@ export default function DoctorManagement() {
         <>
         <div className="hidden lg:flex items-center justify-between gap-3 flex-wrap mb-4">
           <div className="flex items-center gap-3 flex-1 min-w-0">
-            <h1 className="emp-dash__greeting text-lg sm:text-xl font-bold whitespace-nowrap">
-              Doctor <span>Management</span>
-            </h1>
+           
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">

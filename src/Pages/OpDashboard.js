@@ -720,9 +720,7 @@ const AdminOpDashboard = () => {
         {/* Header */}
         <div className="emp-dash__header">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 flex-wrap">
-            <h1 className="emp-dash__greeting text-lg sm:text-xl font-bold whitespace-nowrap">
-              OP <span>Dashboard</span>
-            </h1>
+          
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative hidden sm:flex items-center bg-white border border-gray-300 rounded-lg px-3 py-1.5">

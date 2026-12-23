@@ -10480,8 +10480,6 @@
 
 
 
-
-
 // OpManagement.js — COMPLETE (Per-Category Independent Payment + Per-Item Status Sync)
 // ✅ FIX: Table columns properly ordered — PID → Created At → Patient → ... → Referred By → BILL → Actions
 import React, { useState, useEffect, useMemo, useRef } from "react";
@@ -10512,10 +10510,8 @@ import {
 } from "react-icons/fi";
 import "./EmployeeDashboard.css";
 import "./EmployeeLeaves.css";
-import logo from "../Images/Timelyhealth logo.png";
-import companyStamp from "../Images/company-stamp-1780465131172.png";
-import prescriptionTemplate from "../Images/prescription.jpg";
-import prescriptionBackTemplate from "../Images/prescriptionbackside.jpg";
+import billLogoDefault from "../Images/Timelyhealth logo.png";
+import billStampDefault from "../Images/company-stamp-1780465131172.png";
 import { jsPDF } from "jspdf";
 
 const TITLE_OPTIONS = [
@@ -10620,6 +10616,1236 @@ const EMPTY_FORM = {
   status: "confirmed", offerApplied: null,
   transactionId: "",
   doctorConsultation: false,
+};
+
+/* ============================================================
+   CUSTOM BILL / PRESCRIPTION TEMPLATES
+   Design Settings me save hota hai (API: /customdoc/custom-bills & /customdoc/custom-prescriptions).
+   Yahan latest saved design lekar real patient data ke saath bill / prescription HTML banta hai.
+   ============================================================ */
+
+const PRES_COLOR_DEFAULTS = {
+  // Classic
+  cAccent: "#2e8b9a",
+  cName: "#16708a",
+  cDocName: "#1d4ed8",
+  cDocQual: "#111827",
+  cDocRole: "#374151",
+  cLabel: "#374151",
+  cLine: "#6b7280",
+  cRx: "#374151",
+  cSign: "#16708a",
+  cFooter: "#111827",
+  // Modern
+  mSideBg: "#0f172a",
+  mSideText: "#ffffff",
+  mSideAccent: "#93c5fd",
+  mTitle: "#0f172a",
+  mLabel: "#64748b",
+  mLine: "#64748b",
+  mFooterBg: "#f8fafc",
+  mFooterText: "#475569",
+};
+
+
+const presColors = (colors) => {
+  const out = {};
+  Object.keys(PRES_COLOR_DEFAULTS).forEach((k) => {
+    const v = colors && colors[k];
+    out[k] = /^#[0-9a-fA-F]{6}$/.test(String(v || "")) ? v : PRES_COLOR_DEFAULTS[k];
+  });
+  return out;
+};
+
+
+const DEFAULT_BILL_CONFIG = {
+  companyName: "Timely HealthTech Pvt. LTD",
+  billTitle: "BILL / INVOICE",
+  invoicePrefix: "TH",
+  gstNo: "36AAJCT3528Q1ZN",
+  logoUrl: billLogoDefault,
+  stampUrl: billStampDefault,
+  signLabel: "Authorised Signatory",
+  address:
+    "Flat No: 301, H.No: 1-68/22, Plot No. 54 & 55, Sri Sai Balaji Avenue, Arunodaya Colony, Madhapur, Hyderabad, Telangana-500081",
+  contact: "90 1048 1048",
+  email: "support@timelyhealth.in",
+  website: "www.timelyhealth.in",
+  defaultPatientAddress: "Sri Sai Nagar, Madhapur, Hyderabad, Telangana 500081",
+  accentColor: "#1e3a8a",
+  netColor: "#15803d",
+  showWatermark: true,
+  showPreparedBy: true,
+  showGst: true,
+  paperSize: "half",
+};
+
+
+const billSafe = (v) =>
+  String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+
+const billOkColor = (c, d) =>
+  /^#[0-9a-fA-F]{6}$/.test(String(c || "")) ? c : d;
+
+const billFmtDate = (d) => {
+  const dt = d ? new Date(d) : new Date();
+  if (isNaN(dt.getTime())) return "N/A";
+  return `${String(dt.getDate()).padStart(2, "0")}/${String(
+    dt.getMonth() + 1
+  ).padStart(2, "0")}/${String(dt.getFullYear()).slice(-2)}`;
+};
+
+const billNumberToWords = (num) => {
+  if (!num) return "Zero Rupees Only";
+  const ones = [
+    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+    "Seventeen", "Eighteen", "Nineteen",
+  ];
+  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+  const convert = (n) => {
+    if (n < 20) return ones[n];
+    if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 ? " " + ones[n % 10] : "");
+    if (n < 1000)
+      return ones[Math.floor(n / 100)] + " Hundred" + (n % 100 ? " and " + convert(n % 100) : "");
+    if (n < 100000)
+      return convert(Math.floor(n / 1000)) + " Thousand" + (n % 1000 ? " " + convert(n % 1000) : "");
+    if (n < 10000000)
+      return convert(Math.floor(n / 100000)) + " Lakh" + (n % 100000 ? " " + convert(n % 100000) : "");
+    return convert(Math.floor(n / 10000000)) + " Crore" + (n % 10000000 ? " " + convert(n % 10000000) : "");
+  };
+  return convert(Math.round(num)) + " Rupees Only";
+};
+
+// Image ko base64 me convert karo (taaki saved / downloaded HTML me bhi dikhe)
+const billToDataUrl = (src) =>
+  new Promise((resolve) => {
+    if (!src) return resolve("");
+    if (String(src).startsWith("data:")) return resolve(src);
+    try {
+      const img = new Image();
+      img.crossOrigin = "Anonymous";
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = img.width;
+          canvas.height = img.height;
+          canvas.getContext("2d").drawImage(img, 0, 0);
+          resolve(canvas.toDataURL("image/png"));
+        } catch {
+          resolve(src);
+        }
+      };
+      img.onerror = () => resolve(src);
+      img.src = src;
+    } catch {
+      resolve(src);
+    }
+  });
+
+
+const billPaginate = (count, perFull, perLast) => {
+  const chunks = [];
+  let idx = 0;
+  let remaining = count;
+  while (remaining > perLast) {
+    const take = Math.min(perFull, remaining - 1);
+    chunks.push([idx, idx + take]);
+    idx += take;
+    remaining -= take;
+  }
+  chunks.push([idx, count]);
+  return chunks;
+};
+
+
+/* ---------------- API helpers ---------------- */
+
+const CUSTOMDOC_DEFAULT_IMG = "__default__";
+const unslimImage = (value, def) =>
+  value === CUSTOMDOC_DEFAULT_IMG ? def : value || "";
+
+// Settings me save kiya hua latest bill / prescription (server newest-first deta hai)
+const fetchLatestCustomDoc = async (api, type, clientId) => {
+  if (!clientId) return null;
+  const seg = type === "bill" ? "custom-bills" : "custom-prescriptions";
+  const res = await api.get(`/customdoc/${seg}/${encodeURIComponent(clientId)}`, {
+    params: { clientId },
+  });
+  const rows = Array.isArray(res.data?.data) ? [...res.data.data] : [];
+  rows.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  return rows[0] || null;
+};
+
+// saved config -> usable bill config (logo/stamp marker wapas real image me)
+const hydrateBillConfig = (config) => {
+  const c = config || null;
+  const base = { ...DEFAULT_BILL_CONFIG, ...(c || {}) };
+  if (c && "logoUrl" in c) base.logoUrl = unslimImage(c.logoUrl, billLogoDefault);
+  if (c && "stampUrl" in c) base.stampUrl = unslimImage(c.stampUrl, billStampDefault);
+  return base;
+};
+
+// saved config -> clinic + doctors for prescription
+const hydratePrescriptionConfig = (config) => {
+  const c = config?.clinic || {};
+  const clinic = {
+    clinicName: "TIMELY HEALTH CLINIC",
+    clinicSubName: "",
+    logoUrl: billLogoDefault,
+    logoText: "",
+    address: "",
+    contact: "",
+    signText: "Dr. Sign & Stamp",
+    ...c,
+  };
+  clinic.logoUrl =
+    "logoUrl" in c ? unslimImage(c.logoUrl, billLogoDefault) : billLogoDefault;
+  clinic.colors = { ...PRES_COLOR_DEFAULTS, ...(c.colors || {}) };
+  const doctors = Array.isArray(config?.doctors)
+    ? config.doctors.filter((d) => d && String(d.name || "").trim())
+    : [];
+  return { clinic, doctors };
+};
+
+// Prescription HTML (design: "classic" | "modern"), values = patient ka data
+const buildPrescriptionHtmlFromConfig = (clinic, doctors, design, values, logoData) => {
+  const c = { ...clinic, logoUrl: logoData };
+  return design === "modern"
+    ? buildModernPrescriptionHtml(c, doctors, values)
+    : buildClassicPrescriptionHtml(c, doctors, values);
+};
+
+/* ---------------- PRESCRIPTION ---------------- */
+
+function buildClassicPrescriptionHtml(clinic, doctors, values = {}) {
+  const C = presColors(clinic.colors);
+  const safe = (v) =>
+    String(v || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  const V = (k) => safe(values && values[k]);
+
+  const doctorBlocks = doctors
+    .map(
+      (d) => `
+      <div class="doc">
+        <div class="doc-name">${safe(d.name)}</div>
+        ${d.qual ? `<div class="doc-qual">${safe(d.qual)}</div>` : ""}
+        ${d.role ? `<div class="doc-role">${safe(d.role)}</div>` : ""}
+      </div>`
+    )
+    .join("");
+
+  const logoHtml = clinic.logoUrl
+    ? `<img class="logo-img" src="${clinic.logoUrl}" alt="Logo" />`
+    : `<div class="logo">${safe(clinic.logoText || "✚")}</div>`;
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>${safe(clinic.clinicName)} - Classic Prescription</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #fff;
+    overflow: hidden;
+  }
+  body { font-family: Arial, Helvetica, sans-serif; color: #111827; }
+
+  .page {
+    width: 210mm;
+    height: 297mm;
+    margin: 0 auto;
+    padding: 10mm 10mm 6mm 10mm;
+    position: relative;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1.5px solid ${C.cAccent};
+    padding-bottom: 6px;
+    flex-shrink: 0;
+  }
+  .logo {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 2px dashed ${C.cAccent};
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: ${C.cAccent};
+    font-weight: 700;
+    font-size: 17px;
+    flex-shrink: 0;
+  }
+  .logo-img {
+    width: 42px;
+    height: 42px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+  .clinic-name {
+    font-size: 21px;
+    font-weight: 800;
+    color: ${C.cName};
+    letter-spacing: 0.3px;
+    line-height: 1.15;
+  }
+  .clinic-name small {
+    font-size: 11px;
+    font-weight: 700;
+    color: ${C.cName};
+    margin-left: 4px;
+  }
+
+  .fields { margin-top: 10px; font-size: 11px; flex-shrink: 0; }
+  .field-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 16px;
+    margin-bottom: 10px;
+  }
+  .field { display: flex; align-items: flex-end; gap: 5px; min-width: 0; }
+  .field .lbl { white-space: nowrap; color: ${C.cLabel}; line-height: 1.2; flex-shrink: 0; }
+  .field .line {
+    flex: 1 1 auto;
+    border-bottom: 1px solid ${C.cLine};
+    height: 15px;
+    min-width: 30px;
+    font-size: 11px; font-weight: 600; color: #111827; line-height: 14px;
+    padding-left: 3px; white-space: nowrap; overflow: hidden;
+  }
+
+  .w-name { flex: 1 1 55%; }
+  .w-date { flex: 0 0 34%; }
+  .w-age { flex: 0 0 18%; }
+  .w-gender { flex: 0 0 24%; }
+  .w-mobile { flex: 1 1 30%; }
+  .w-diagnosis { flex: 1 1 100%; }
+  .w-temp { flex: 0 0 18%; }
+  .w-bp { flex: 0 0 22%; }
+  .w-pr { flex: 0 0 16%; }
+  .w-weight { flex: 1 1 20%; }
+
+  .divider { border-top: 1.5px solid ${C.cAccent}; margin: 6px 0 0; flex-shrink: 0; }
+
+  .body { display: flex; flex: 1 1 auto; min-height: 0; }
+  .left {
+    width: 33%;
+    border-right: 1px solid #9ca3af;
+    padding: 12px 10px 0 0;
+    overflow: hidden;
+  }
+  .doc { margin-bottom: 14px; }
+  .doc-name {
+    font-size: 11.5px;
+    font-weight: 800;
+    color: ${C.cDocName};
+    letter-spacing: 0.2px;
+    line-height: 1.2;
+  }
+  .doc-qual { font-size: 9.5px; font-weight: 700; color: ${C.cDocQual}; margin-top: 1px; }
+  .doc-role { font-size: 9px; color: ${C.cDocRole}; line-height: 1.25; margin-top: 1px; }
+
+  .right { width: 67%; padding: 10px 0 0 14px; position: relative; }
+  .glucose { position: absolute; top: 10px; right: 0; font-size: 15px; font-weight: 800; color: #1d4ed8; white-space: nowrap; }
+
+  .rx {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 28px;
+    font-weight: 400;
+    color: ${C.cRx};
+    line-height: 1;
+    letter-spacing: 0.5px;
+  }
+  .rx sub {
+    font-size: 14px;
+    font-weight: 400;
+    vertical-align: baseline;
+    position: relative;
+    top: 4px;
+  }
+  .rx-body { margin-top: 20px; font-size: 12px; line-height: 1.7; }
+  .sign {
+    position: absolute;
+    right: 8px;
+    bottom: 4mm;
+    font-size: 10.5px;
+    color: ${C.cSign};
+    font-weight: 700;
+  }
+
+  .footer {
+    border-top: 1.5px solid ${C.cAccent};
+    padding-top: 4px;
+    text-align: center;
+    font-size: 9px;
+    font-weight: 700;
+    color: ${C.cFooter};
+    line-height: 1.35;
+    flex-shrink: 0;
+  }
+
+  @media print {
+    .page { margin: 0; }
+  }
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="top">
+      ${logoHtml}
+      <div class="clinic-name">
+        ${safe(clinic.clinicName)}
+        ${clinic.clinicSubName ? `<small>${safe(clinic.clinicSubName)}</small>` : ""}
+      </div>
+    </div>
+
+    <div class="fields">
+      <div class="field-row">
+        <div class="field w-name"><span class="lbl">Name</span><span class="line">${V("name")}</span></div>
+        <div class="field w-date"><span class="lbl">Date</span><span class="line">${V("date")}</span></div>
+      </div>
+      <div class="field-row">
+        <div class="field w-age"><span class="lbl">Age</span><span class="line">${V("age")}</span></div>
+        <div class="field w-gender"><span class="lbl">Gender</span><span class="line">${V("gender")}</span></div>
+        <div class="field w-mobile"><span class="lbl">Mobile</span><span class="line">${V("mobile")}</span></div>
+      </div>
+      <div class="field-row">
+        <div class="field w-diagnosis"><span class="lbl">Diagnosis</span><span class="line">${V("diagnosis")}</span></div>
+      </div>
+      <div class="field-row" style="margin-bottom:4px;">
+        <div class="field w-temp"><span class="lbl">Temp</span><span class="line">${V("temp")}</span></div>
+        <div class="field w-bp"><span class="lbl">BP</span><span class="line">${V("bp")}</span></div>
+        <div class="field w-pr"><span class="lbl">PR</span><span class="line">${V("pr")}</span></div>
+        <div class="field w-weight"><span class="lbl">Weight</span><span class="line">${V("weight")}</span></div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="body">
+      <div class="left">${doctorBlocks}</div>
+      <div class="right">
+        ${values && values.glucose ? `<div class="glucose">Glucose: ${V("glucose")}mg/dl</div>` : ""}
+        <div class="rx">R<sub>x</sub></div>
+        <div class="rx-body">&nbsp;</div>
+        <div class="sign">${safe(clinic.signText || "Dr. Sign & Stamp")}</div>
+      </div>
+    </div>
+
+    <div class="footer">
+      ${safe(clinic.address || "")}
+      ${clinic.address && clinic.contact ? "<br/>" : ""}
+      ${safe(clinic.contact || "")}
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+
+function buildModernPrescriptionHtml(clinic, doctors, values = {}) {
+  const C = presColors(clinic.colors);
+  const safe = (v) =>
+    String(v || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  const V = (k) => safe(values && values[k]);
+
+  const doctorBlocks = doctors
+    .map(
+      (d) => `
+      <div class="doc">
+        <div class="doc-name">${safe(d.name)}</div>
+        ${d.qual ? `<div class="doc-qual">${safe(d.qual)}</div>` : ""}
+        ${d.role ? `<div class="doc-role">${safe(d.role)}</div>` : ""}
+      </div>`
+    )
+    .join("");
+
+  const logoHtml = clinic.logoUrl
+    ? `<img class="logo-img" src="${clinic.logoUrl}" alt="Logo" />`
+    : `<div class="logo">${safe(clinic.logoText || "✚")}</div>`;
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>${safe(clinic.clinicName)} - Modern Prescription</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #fff;
+    overflow: hidden;
+  }
+  body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; }
+
+  .page {
+    width: 210mm;
+    height: 297mm;
+    margin: 0 auto;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .split {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .sidebar {
+    width: 58mm;
+    background: ${C.mSideBg};
+    color: ${C.mSideText};
+    padding: 12mm 6mm 10mm 6mm;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .sidebar .logo-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .sidebar .logo-img {
+    width: 38px;
+    height: 38px;
+    object-fit: contain;
+    background: #ffffff;
+    border-radius: 8px;
+    padding: 3px;
+    flex-shrink: 0;
+  }
+  .sidebar .logo {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    border: 2px dashed ${C.mSideAccent};
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: ${C.mSideAccent};
+    font-weight: 700;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .sidebar .clinic-name {
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: 0.3px;
+  }
+  .sidebar .clinic-sub {
+    font-size: 9.5px;
+    color: #cbd5e1;
+    margin-top: 2px;
+  }
+  .sidebar .section-label {
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: ${C.mSideAccent};
+    margin-top: 16px;
+    margin-bottom: 6px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid rgba(147,197,253,0.35);
+  }
+  .sidebar .doc { margin-bottom: 10px; }
+  .sidebar .doc-name {
+    font-size: 10px;
+    font-weight: 800;
+    color: ${C.mSideText};
+    line-height: 1.2;
+  }
+  .sidebar .doc-qual {
+    font-size: 8.5px;
+    font-weight: 700;
+    color: ${C.mSideAccent};
+    margin-top: 1px;
+  }
+  .sidebar .doc-role {
+    font-size: 8px;
+    color: #cbd5e1;
+    line-height: 1.25;
+    margin-top: 1px;
+  }
+
+  .main {
+    flex: 1 1 auto;
+    padding: 12mm 10mm 8mm 8mm;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .main-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    border-bottom: 2px solid ${C.mTitle};
+    padding-bottom: 6px;
+    flex-shrink: 0;
+  }
+  .main-title {
+    font-size: 20px;
+    font-weight: 800;
+    color: ${C.mTitle};
+    letter-spacing: 0.2px;
+    line-height: 1.1;
+  }
+  .main-subtitle {
+    font-size: 9.5px;
+    color: #64748b;
+    margin-top: 2px;
+  }
+  .rx-badge {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 22px;
+    font-weight: 400;
+    color: ${C.mTitle};
+    line-height: 1;
+  }
+  .rx-badge sub {
+    font-size: 11px;
+    font-weight: 400;
+    vertical-align: baseline;
+    position: relative;
+    top: 3px;
+  }
+
+  .patient-card {
+    margin-top: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 8px 10px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 16px;
+    font-size: 10px;
+    flex-shrink: 0;
+  }
+  .p-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
+    min-width: 0;
+  }
+  .p-row .lbl {
+    white-space: nowrap;
+    color: ${C.mLabel};
+    font-weight: 700;
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    flex-shrink: 0;
+  }
+  .p-row .line {
+    flex: 1 1 auto;
+    border-bottom: 1px dotted ${C.mLine};
+    height: 13px;
+    min-width: 24px;
+    font-size: 10px; font-weight: 600; color: #0f172a; line-height: 12px;
+    padding-left: 3px; white-space: nowrap; overflow: hidden;
+  }
+  .p-row.full { grid-column: 1 / -1; }
+
+  .vitals-strip {
+    margin-top: 8px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    font-size: 10px;
+    flex-shrink: 0;
+  }
+  .v-row {
+    border: 1px dashed #cbd5e1;
+    border-radius: 6px;
+    padding: 5px 7px;
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .v-row .lbl {
+    font-size: 8.5px;
+    font-weight: 700;
+    color: ${C.mLabel};
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    flex-shrink: 0;
+  }
+  .v-row .line {
+    flex: 1 1 auto;
+    border-bottom: 1px dotted ${C.mLine};
+    height: 12px;
+    min-width: 16px;
+    font-size: 9.5px; font-weight: 600; color: #0f172a; line-height: 11px;
+    padding-left: 3px; white-space: nowrap; overflow: hidden;
+  }
+
+  .rx-area {
+    margin-top: 14px;
+    flex: 1 1 auto;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 10px;
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .rx-area .watermark {
+    position: absolute;
+    right: 4px;
+    top: 6px;
+    font-size: 46px;
+    font-weight: 800;
+    color: #f1f5f9;
+    line-height: 1;
+    user-select: none;
+  }
+  .glucose { position: absolute; right: 4px; top: 2px; z-index: 2; font-size: 14px; font-weight: 800; color: #1d4ed8; white-space: nowrap; }
+  .rx-lines { position: relative; z-index: 1; }
+  .rx-lines .rline {
+    border-bottom: 1px dotted #94a3b8;
+    height: 24px;
+    margin-bottom: 8px;
+  }
+  .sign {
+    position: absolute;
+    right: 6px;
+    bottom: 4mm;
+    font-size: 10px;
+    font-weight: 700;
+    color: ${C.mTitle};
+    border-top: 1px solid ${C.mTitle};
+    padding-top: 4px;
+    min-width: 120px;
+    text-align: center;
+  }
+
+  .footer {
+    background: ${C.mFooterBg};
+    border-top: 1px solid #e2e8f0;
+    padding: 6px 10mm;
+    font-size: 8.5px;
+    color: ${C.mFooterText};
+    line-height: 1.4;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .footer strong { color: ${C.mTitle}; }
+
+  @media print {
+    .page { margin: 0; }
+  }
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="split">
+      <div class="sidebar">
+        <div class="logo-wrap">
+          ${logoHtml}
+          <div>
+            <div class="clinic-name">${safe(clinic.clinicName)}</div>
+            ${
+              clinic.clinicSubName
+                ? `<div class="clinic-sub">${safe(clinic.clinicSubName)}</div>`
+                : ""
+            }
+          </div>
+        </div>
+
+        <div class="section-label">Our Doctors</div>
+        ${doctorBlocks}
+      </div>
+
+      <div class="main">
+        <div class="main-header">
+          <div>
+            <div class="main-title">Prescription</div>
+            <div class="main-subtitle">Patient consultation record</div>
+          </div>
+          <div class="rx-badge">R<sub>x</sub></div>
+        </div>
+
+        <div class="patient-card">
+          <div class="p-row"><span class="lbl">Name</span><span class="line">${V("name")}</span></div>
+          <div class="p-row"><span class="lbl">Date</span><span class="line">${V("date")}</span></div>
+          <div class="p-row"><span class="lbl">Age</span><span class="line">${V("age")}</span></div>
+          <div class="p-row"><span class="lbl">Gender</span><span class="line">${V("gender")}</span></div>
+          <div class="p-row"><span class="lbl">Mobile</span><span class="line">${V("mobile")}</span></div>
+          <div class="p-row"><span class="lbl">Patient ID</span><span class="line">${V("patientId")}</span></div>
+          <div class="p-row full"><span class="lbl">Diagnosis</span><span class="line">${V("diagnosis")}</span></div>
+        </div>
+
+        <div class="vitals-strip">
+          <div class="v-row"><span class="lbl">Temp</span><span class="line">${V("temp")}</span></div>
+          <div class="v-row"><span class="lbl">BP</span><span class="line">${V("bp")}</span></div>
+          <div class="v-row"><span class="lbl">PR</span><span class="line">${V("pr")}</span></div>
+          <div class="v-row"><span class="lbl">Weight</span><span class="line">${V("weight")}</span></div>
+        </div>
+
+        <div class="rx-area">
+          <div class="watermark">Rx</div>
+          ${values && values.glucose ? `<div class="glucose">Glucose: ${V("glucose")}mg/dl</div>` : ""}
+          <div class="rx-lines">
+            <div class="rline"></div>
+            <div class="rline"></div>
+            <div class="rline"></div>
+            <div class="rline"></div>
+            <div class="rline"></div>
+            <div class="rline"></div>
+            <div class="rline"></div>
+            <div class="rline"></div>
+          </div>
+          <div class="sign">${safe(clinic.signText || "Dr. Sign & Stamp")}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <strong>${safe(clinic.clinicName)}</strong>
+      ${clinic.address ? ` · ${safe(clinic.address)}` : ""}
+      ${clinic.contact ? ` · ${safe(clinic.contact)}` : ""}
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+
+/* ---------------- BILL ---------------- */
+
+function buildBillHtmlFromConfig(cfg, design, data, logoData, stampData) {
+  const A = billOkColor(cfg.accentColor, "#1e3a8a");
+  const N = billOkColor(cfg.netColor, "#15803d");
+  const half = cfg.paperSize !== "full";
+  const pageH = half ? 147.6 : 297;
+  const perFull = half ? 12 : 30;
+  const perLast = half ? 8 : 24;
+
+  const d = data || {};
+  const s = {
+    patientPhone: d.phone,
+    doctorName: d.doctorName,
+    paymentType: d.paymentType,
+    billedBy: d.billedBy,
+  };
+  const items = Array.isArray(d.items) ? d.items : [];
+  const gross = Number(d.gross) || 0;
+  const disc = Number(d.discount) || 0;
+  const net = Number(d.net) || 0;
+  const due = Number(d.due) || 0;
+  const num = (n) => (n == null ? "" : Number(n).toFixed(2));
+  const money = (n) => (n == null ? "&nbsp;" : `₹ ${Number(n).toFixed(2)}`);
+  const invNo = billSafe(d.invoiceNo);
+  const dateStr = billSafe(d.dateStr);
+  const patientAddr = billSafe(d.patientAddress);
+  const chunks = billPaginate(items.length, perFull, perLast);
+  const totalPages = chunks.length;
+
+  const logoImg = logoData
+    ? `<img src="${logoData}" alt="Logo"/>`
+    : `<div class="logo-fallback">${billSafe(cfg.companyName)}</div>`;
+  const watermark =
+    cfg.showWatermark && logoData
+      ? `<img src="${logoData}" alt="" class="watermark-img" />`
+      : "";
+  const gstHtml =
+    cfg.showGst && cfg.gstNo
+      ? `<div class="gst-no">GST: ${billSafe(cfg.gstNo)}</div>`
+      : "";
+  const helpRow = `
+    <div class="need-help-row">
+      <span class="label-title">Need help?</span>
+      ${cfg.contact ? `<span>Call: <span class="data-val">${billSafe(cfg.contact)}</span></span>` : ""}
+      ${cfg.email ? `<span>Email: <span class="data-val">${billSafe(cfg.email)}</span></span>` : ""}
+      ${cfg.website ? `<span>Web: <span class="data-val">${billSafe(cfg.website)}</span></span>` : ""}
+    </div>`;
+  const preparedHtml = cfg.showPreparedBy
+    ? `<div style="display:flex; gap:20px;">
+         <div>Prepared by: <span style="font-weight:normal;">${billSafe(s.billedBy)}</span></div>
+         <div>Amount Rcvd by: <span style="font-weight:normal;">${billSafe(s.billedBy)}</span></div>
+       </div>`
+    : "";
+  const stampHtml = `
+    <div class="stamp-section">
+      ${stampData ? `<img src="${stampData}" alt="Stamp"/>` : ""}
+      <div class="sign-line">${billSafe(cfg.signLabel)}</div>
+      <div class="company-name">${billSafe(cfg.companyName)}</div>
+    </div>`;
+
+  /* ---------------- CLASSIC (OP bill jaisa) ---------------- */
+  if (design !== "modern") {
+    const cell =
+      "padding:2px 6px; border-bottom:1px solid #ccc; font-size:10.5px; font-weight:normal; line-height:1.25;";
+    const rowsHtml = items.map((it, i) => {
+      const amt = Number(it.amount) || 0;
+      return `
+        <tr style="page-break-inside:avoid;">
+          <td style="${cell} text-align:center;">${i + 1}</td>
+          <td style="${cell} text-align:left;">${billSafe(it.name) || "&nbsp;"}</td>
+          <td style="${cell} text-align:center;">${money(it.amount)}</td>
+          <td style="${cell} text-align:center;">${money(0)}</td>
+          <td style="${cell} text-align:left; padding-left:40px;">${money(it.amount)}</td>
+        </tr>`;
+    });
+
+    const buildPage = ([from, to], pageNo) => {
+      const isLast = pageNo === totalPages;
+      return `
+      <div class="a4-paper">
+        ${watermark}
+        <div class="content-wrapper">
+          <div class="header">
+            <div class="logo-section">${logoImg}</div>
+            <div class="title-section"><h1>${billSafe(cfg.billTitle)}</h1></div>
+            <div class="invoice-info">
+              <div class="inv-no">Invoice No: ${invNo}</div>
+              <div>Date: ${dateStr}</div>
+              ${gstHtml}
+            </div>
+          </div>
+
+          <div class="bill-to-section">
+            <div class="bill-to-title">Bill To</div>
+            <div class="bill-to-grid">
+              <div class="bill-col-left">
+                <div class="bill-field">Name: <span class="val-bold">${billSafe(d.patientName)}</span></div>
+                <div class="bill-field">Address: <span class="address-val">${patientAddr}</span></div>
+              </div>
+              <div class="bill-col-right">
+                <div class="bill-field">Age/Gen: <span class="val-bold">${billSafe(d.ageGender)}</span></div>
+                <div class="bill-field">Phone: <span>${billSafe(s.patientPhone)}</span></div>
+                <div class="bill-field">Doctor: <span>${billSafe(s.doctorName)}</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:8%;">S.No</th>
+                <th style="width:40%; text-align:left;">Test/Services</th>
+                <th style="width:18%;">Amount</th>
+                <th style="width:15%;">Disc</th>
+                <th style="width:19%; text-align:left; padding-left:45px;">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml.slice(from, to).join("")}
+              ${
+                isLast
+                  ? `
+              <tr class="calc-row">
+                <td colspan="2" style="text-align:right; color:#555;">Total:</td>
+                <td style="font-weight:normal;">${money(gross)}</td>
+                <td style="font-weight:bold;">${money(disc)}</td>
+                <td style="text-align:left; padding-left:40px; font-weight:bold;">${money(net)}</td>
+              </tr>
+              <tr>
+                <td colspan="5" style="padding-top:4px; border-bottom:none;">
+                  <div style="display:flex; justify-content:space-between; align-items:flex-start; width:100%;">
+                    <div style="width:50%; text-align:left;">
+                      <div class="amount-words-box">Amount in Words: <span style="font-weight:normal;">${billSafe(d.amountWords)}</span></div>
+                      <div style="font-size:10px; font-weight:bold; color:#333;">Payment Type: <span style="font-weight:normal;">${billSafe(s.paymentType)}</span></div>
+                    </div>
+                    <div style="width:50%; display:flex; flex-direction:column; align-items:flex-end; padding-right:3%;">
+                      <div class="net-payable-text" style="font-weight:900; font-size:13px;">Net Payable: ₹ ${num(net)}</div>
+                      <div class="due-box" style="padding-right:12%; font-weight:900;">Balance / Due: ₹ ${num(due)}</div>
+                    </div>
+                  </div>
+                </td>
+              </tr>`
+                  : `<tr><td colspan="5" style="text-align:right; font-size:9px; font-style:italic; color:#555; padding:3px 6px; border:none;">Continued on next page...</td></tr>`
+              }
+            </tbody>
+          </table>
+          </div>
+
+          <div class="bottom-section">
+            <div class="bottom-left-prep">${preparedHtml}</div>
+            ${stampHtml}
+          </div>
+
+          <div class="footer">
+            <div class="address-line"><b>Address:</b> <span style="font-weight:normal;">${billSafe(cfg.address)}</span></div>
+            ${helpRow}
+          </div>
+        </div>
+        ${totalPages > 1 ? `<div style="position:absolute; right:5mm; bottom:2mm; z-index:2; font-size:9px; color:#333;">Page ${pageNo} of ${totalPages}</div>` : ""}
+      </div>`;
+    };
+
+    return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8"/>
+<title>Invoice_${billSafe(d.patientName || "Patient")}_${invNo}</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { margin:0; padding:0; box-sizing:border-box; font-family: Arial, sans-serif; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  html, body { background:#fff; margin:0; padding:0; width:210mm; display:block; }
+  .a4-paper { width:210mm; height:${pageH}mm; background:#fff; color:#000; position:relative; overflow:hidden; display:flex; flex-direction:column; margin:0; page-break-after:always; break-after:page; }
+  .a4-paper:last-child { page-break-after:auto; break-after:auto; }
+  .content-wrapper { position:relative; z-index:1; display:flex; flex-direction:column; height:${pageH}mm; padding:5mm 5mm 2mm 5mm; }
+  .table-wrap { flex:1 1 auto; }
+  .watermark-img { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:80mm; opacity:0.08; z-index:0; pointer-events:none; }
+  .header { display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid #ccc; padding-bottom:2px; margin-bottom:4px; position:relative; }
+  .logo-section { width:160px; margin-top:5px; }
+  .logo-section img { max-width:100%; max-height:55px; object-fit:contain; }
+  .logo-fallback { font-size:13px; font-weight:bold; color:${A}; }
+  .title-section { position:absolute; left:50%; transform:translateX(-50%); top:0; }
+  .title-section h1 { font-size:16px; font-weight:bold; text-transform:uppercase; background-color:${A}; color:#fff; display:inline-block; padding:6px 25px; border-radius:25px; letter-spacing:1px; }
+  .invoice-info { text-align:left; font-size:10px; line-height:1.4; font-weight:bold; margin-right:40px; }
+  .invoice-info div { margin-bottom:2px; }
+  .invoice-info .inv-no, .invoice-info .gst-no { font-size:11.5px; }
+  .bill-to-section { margin:2px 0 4px 0; }
+  .bill-to-title { font-size:10px; font-weight:bold; color:${A}; text-transform:uppercase; border-bottom:1px solid #eee; padding-bottom:1px; margin-bottom:3px; letter-spacing:0.5px; }
+  .bill-to-grid { display:flex; justify-content:space-between; }
+  .bill-col-left { width:60%; padding-left:19px; display:flex; flex-direction:column; gap:2px; font-size:10px; font-weight:bold; }
+  .bill-col-right { width:35%; padding-left:55px; display:flex; flex-direction:column; gap:2px; font-size:10px; font-weight:bold; align-items:flex-start; }
+  .bill-field { display:flex; gap:4px; align-items:baseline; }
+  .bill-field span { font-weight:normal; font-size:12px; }
+  .bill-field .val-bold { font-weight:bold; font-size:12px; }
+  .address-val { display:inline-block; max-width:220px; word-break:break-word; white-space:normal; line-height:1.2; }
+  table { width:100%; border-collapse:collapse; }
+  th { border-bottom:1px solid #333; border-top:1px solid #333; padding:4px; font-size:10px; font-weight:bold; text-align:center; }
+  td { font-size:10px; padding:4px; text-align:center; }
+  .calc-row td { padding:5px 4px; font-size:12px; font-weight:900; border-bottom:1px solid #ccc; border-top:1px solid #ccc; background:rgba(249,249,249,0.9); text-align:center; }
+  .net-payable-text { text-align:center; font-weight:bold; font-size:12px; color:#fff; background-color:${N}; padding:4px 15px; border-radius:20px; margin-top:2px; display:inline-block; min-width:180px; }
+  .due-box { font-size:11px; font-weight:bold; text-align:right; margin-top:3px; color:#d32f2f; }
+  .amount-words-box { font-size:10px; font-weight:bold; color:#333; margin-bottom:2px; max-width:250px; white-space:normal; word-wrap:break-word; line-height:1.3; }
+  .bottom-section { display:flex; justify-content:space-between; align-items:flex-end; margin-top:4px; }
+  .bottom-left-prep { display:flex; flex-direction:column; gap:2px; font-size:12px; font-weight:bold; padding-bottom:2px; }
+  .stamp-section { text-align:center; display:flex; flex-direction:column; align-items:center; position:relative; margin-right:40px; }
+  .stamp-section img { width:120px; margin-bottom:-22px; }
+  .stamp-section .sign-line { font-size:9px; font-weight:bold; width:150px; margin:0 auto; margin-top:-2px; }
+  .stamp-section .company-name { font-size:8px; font-weight:bold; color:${A}; }
+  .footer { border-top:1px solid #ccc; margin-top:6px; padding-top:4px; font-size:10px; }
+  .footer .address-line { font-size:11px; line-height:1.2; margin-bottom:4px; white-space:normal; width:100%; display:block; }
+  .need-help-row { display:flex; justify-content:space-between; align-items:center; font-size:14.5px; color:${A}; padding-top:8px; padding-left:5px; padding-right:80px; }
+  .need-help-row span { white-space:nowrap; }
+  .need-help-row .label-title { font-weight:bold; font-size:14.5px; }
+  .need-help-row .data-val { font-weight:bold; font-size:15px; }
+</style>
+</head>
+<body>
+${chunks.map((c, i) => buildPage(c, i + 1)).join("")}
+</body>
+</html>`;
+  }
+
+  /* ---------------- MODERN BAND ---------------- */
+  const mCell = "padding:5px 8px; font-size:11px; border-bottom:1px solid #e5e7eb;";
+  const mRows = items.map((it, i) => {
+    const amt = Number(it.amount) || 0;
+    return `
+      <tr style="background:${i % 2 ? "#f8fafc" : "#fff"};">
+        <td style="${mCell} text-align:center;">${i + 1}</td>
+        <td style="${mCell} text-align:left;">${billSafe(it.name) || "&nbsp;"}</td>
+        <td style="${mCell} text-align:right;">${money(it.amount)}</td>
+        <td style="${mCell} text-align:right;">${money(0)}</td>
+        <td style="${mCell} text-align:right; font-weight:bold;">${money(it.amount)}</td>
+      </tr>`;
+  });
+
+  const buildModernPage = ([from, to], pageNo) => {
+    const isLast = pageNo === totalPages;
+    return `
+    <div class="paper">
+      ${watermark}
+      <div class="wrap">
+        <div class="band">
+          <div class="band-logo">${logoImg}</div>
+          <div class="band-co">
+            <div class="co-name">${billSafe(cfg.companyName)}</div>
+            ${cfg.showGst && cfg.gstNo ? `<div class="co-sub">GST: ${billSafe(cfg.gstNo)}</div>` : ""}
+          </div>
+          <div class="band-title">
+            <div class="t">${billSafe(cfg.billTitle)}</div>
+            <div class="m">Invoice No: <b>${invNo}</b></div>
+            <div class="m">Date: <b>${dateStr}</b></div>
+          </div>
+        </div>
+
+        <div class="cards">
+          <div class="card">
+            <div class="card-t">Billed To</div>
+            <div class="row"><span>Name</span><b>${billSafe(d.patientName)}</b></div>
+            <div class="row"><span>Age / Gender</span><b>${billSafe(d.ageGender)}</b></div>
+            <div class="row"><span>Phone</span><b>${billSafe(s.patientPhone)}</b></div>
+            <div class="row"><span>Address</span><b>${patientAddr}</b></div>
+          </div>
+          <div class="card">
+            <div class="card-t">Visit Details</div>
+            <div class="row"><span>Doctor</span><b>${billSafe(s.doctorName)}</b></div>
+            <div class="row"><span>Payment Type</span><b>${billSafe(s.paymentType)}</b></div>
+            ${cfg.showPreparedBy ? `<div class="row"><span>Prepared by</span><b>${billSafe(s.billedBy)}</b></div>` : ""}
+          </div>
+        </div>
+
+        <div class="grow">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:8%;">S.No</th>
+                <th style="width:42%; text-align:left;">Test / Services</th>
+                <th style="width:17%; text-align:right;">Amount</th>
+                <th style="width:15%; text-align:right;">Disc</th>
+                <th style="width:18%; text-align:right;">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${mRows.slice(from, to).join("")}
+              ${
+                isLast
+                  ? ""
+                  : `<tr><td colspan="5" style="text-align:right; font-size:9px; font-style:italic; color:#555; padding:4px 8px;">Continued on next page...</td></tr>`
+              }
+            </tbody>
+          </table>
+          ${
+            isLast
+              ? `
+          <div class="totals">
+            <div class="words">Amount in Words:<br/><b>${billSafe(d.amountWords)}</b></div>
+            <div class="tbox">
+              <div class="trow"><span>Total</span><b>${money(gross)}</b></div>
+              <div class="trow"><span>Discount</span><b>${money(disc)}</b></div>
+              <div class="net">Net Payable: ₹ ${num(net)}</div>
+              <div class="due">Balance / Due: ₹ ${num(due)}</div>
+            </div>
+          </div>`
+              : ""
+          }
+        </div>
+
+        <div class="sign-row">
+          <div class="thanks">Thank you for choosing us.</div>
+          ${stampHtml}
+        </div>
+
+        <div class="foot">
+          <div class="addr">${billSafe(cfg.address)}</div>
+          <div class="contact">
+            ${cfg.contact ? `<span>Call: <b>${billSafe(cfg.contact)}</b></span>` : ""}
+            ${cfg.email ? `<span>Email: <b>${billSafe(cfg.email)}</b></span>` : ""}
+            ${cfg.website ? `<span>Web: <b>${billSafe(cfg.website)}</b></span>` : ""}
+          </div>
+        </div>
+      </div>
+      ${totalPages > 1 ? `<div style="position:absolute; right:5mm; bottom:1.5mm; z-index:2; font-size:9px; color:#fff;">Page ${pageNo} of ${totalPages}</div>` : ""}
+    </div>`;
+  };
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8"/>
+<title>Invoice_${billSafe(d.patientName || "Patient")}_${invNo}</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { margin:0; padding:0; box-sizing:border-box; font-family: Arial, sans-serif; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  html, body { background:#fff; width:210mm; }
+  .paper { width:210mm; height:${pageH}mm; position:relative; overflow:hidden; background:#fff; color:#111827; page-break-after:always; break-after:page; }
+  .paper:last-child { page-break-after:auto; break-after:auto; }
+  .wrap { position:relative; z-index:1; height:${pageH}mm; display:flex; flex-direction:column; }
+  .grow { flex:1 1 auto; padding:0 6mm; }
+  .watermark-img { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:80mm; opacity:0.07; z-index:0; pointer-events:none; }
+  .band { background:${A}; color:#fff; display:flex; align-items:center; gap:10px; padding:4mm 6mm; }
+  .band-logo { background:#fff; border-radius:8px; padding:4px 8px; flex-shrink:0; }
+  .band-logo img { max-height:38px; max-width:120px; object-fit:contain; display:block; }
+  .logo-fallback { font-size:11px; font-weight:bold; color:${A}; }
+  .band-co { flex:1; }
+  .co-name { font-size:15px; font-weight:800; letter-spacing:0.3px; }
+  .co-sub { font-size:10px; opacity:0.9; margin-top:2px; }
+  .band-title { text-align:right; }
+  .band-title .t { font-size:17px; font-weight:800; letter-spacing:1px; }
+  .band-title .m { font-size:10px; margin-top:2px; }
+  .cards { display:flex; gap:4mm; padding:3mm 6mm; }
+  .card { flex:1; border:1px solid #e5e7eb; border-radius:8px; padding:6px 10px; }
+  .card-t { font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:0.6px; color:${A}; margin-bottom:4px; }
+  .row { display:flex; justify-content:space-between; gap:8px; font-size:10.5px; padding:1.5px 0; }
+  .row span { color:#6b7280; }
+  .row b { text-align:right; max-width:60%; }
+  table { width:100%; border-collapse:collapse; }
+  th { background:${A}; color:#fff; font-size:10px; padding:5px 8px; text-align:center; }
+  .totals { display:flex; justify-content:space-between; align-items:flex-start; margin-top:6px; }
+  .words { font-size:10px; max-width:55%; line-height:1.4; color:#374151; }
+  .tbox { width:42%; }
+  .trow { display:flex; justify-content:space-between; font-size:11px; padding:2px 0; border-bottom:1px dashed #d1d5db; }
+  .net { margin-top:5px; background:${N}; color:#fff; font-weight:800; font-size:12.5px; text-align:center; padding:5px 10px; border-radius:20px; }
+  .due { margin-top:3px; text-align:right; font-weight:800; font-size:11px; color:#d32f2f; }
+  .sign-row { display:flex; justify-content:space-between; align-items:flex-end; padding:2mm 6mm 1mm; }
+  .thanks { font-size:10px; color:#6b7280; font-style:italic; padding-bottom:3px; }
+  .stamp-section { text-align:center; display:flex; flex-direction:column; align-items:center; margin-right:20px; }
+  .stamp-section img { width:100px; margin-bottom:-18px; }
+  .stamp-section .sign-line { font-size:9px; font-weight:bold; margin-top:-2px; }
+  .stamp-section .company-name { font-size:8px; font-weight:bold; color:${A}; }
+  .foot { background:${A}; color:#fff; padding:2.5mm 6mm 4mm; text-align:center; }
+  .foot .addr { font-size:9.5px; line-height:1.3; opacity:0.95; }
+  .foot .contact { margin-top:3px; display:flex; justify-content:center; gap:18px; font-size:11px; }
+  .foot .contact span { white-space:nowrap; }
+</style>
+</head>
+<body>
+${chunks.map((c, i) => buildModernPage(c, i + 1)).join("")}
+</body>
+</html>`;
+}
+
+// Vitals me sirf number (ya BP "120/80") hai to unit laga do, warna jaisa hai waisa
+const withVitalUnit = (value, unit) => {
+  const v = String(value ?? "").trim();
+  if (!v) return "";
+  return /^[\d.\s/]+$/.test(v) ? `${v} ${unit}` : v;
 };
 
 const CLINIC_INFO = {
@@ -12149,7 +13375,7 @@ export default function OpManagement() {
 
   const [showVitalsModal, setShowVitalsModal] = useState(false);
   const [vitalsBooking, setVitalsBooking] = useState(null);
-  const [vitalsData, setVitalsData] = useState({ temp: "", bp: "", pr: "", weight: "", glucose: "" });
+  const [vitalsData, setVitalsData] = useState({ temp: "", bp: "", bpUpper: "", bpLower: "", pr: "", weight: "", glucose: "" });
   const [savingVitals, setSavingVitals] = useState(false);
 
   const [togglingStatus, setTogglingStatus] = useState(null);
@@ -14811,9 +16037,14 @@ export default function OpManagement() {
 
   const openVitalsModal = (booking) => {
     setVitalsBooking(booking);
+    // ✅ Saved BP ("120/80" ya purana "120/80 mmHg") ko Upper / Lower me todo; units type nahi karne padte
+    const bpMatch = String(booking.vitalsBp || "").match(/(\d+)\s*\/\s*(\d+)/);
+    const bpOnlyNum = String(booking.vitalsBp || "").replace(/\D/g, "").slice(0, 3);
+    const numOnly = (v, dec) => String(v || "").replace(dec ? /[^\d.]/g : /\D/g, "");
     setVitalsData({
-      temp: booking.vitalsTemp || "", bp: booking.vitalsBp || "",
-      pr: booking.vitalsPr || "", weight: booking.vitalsWeight || "",
+      temp: numOnly(booking.vitalsTemp, true), bp: booking.vitalsBp || "",
+      bpUpper: bpMatch ? bpMatch[1] : bpOnlyNum, bpLower: bpMatch ? bpMatch[2] : "",
+      pr: numOnly(booking.vitalsPr), weight: numOnly(booking.vitalsWeight, true),
       glucose: booking.vitalsGlucose || "",
     });
     setShowVitalsModal(true);
@@ -14823,7 +16054,10 @@ export default function OpManagement() {
     setSavingVitals(true);
     try {
       const res = await api.put(`/appointment-slots/vitals/${vitalsBooking._id}`, {
-        vitalsTemp: vitalsData.temp, vitalsBp: vitalsData.bp,
+        vitalsTemp: vitalsData.temp,
+        vitalsBp: (vitalsData.bpUpper || vitalsData.bpLower)
+          ? `${vitalsData.bpUpper || ""}/${vitalsData.bpLower || ""}`
+          : "",
         vitalsPr: vitalsData.pr, vitalsWeight: vitalsData.weight,
         vitalsGlucose: vitalsData.glucose,
       });
@@ -14831,7 +16065,7 @@ export default function OpManagement() {
         showToast("Vitals saved successfully!", "success");
         setShowVitalsModal(false);
         setVitalsBooking(null);
-        setVitalsData({ temp: "", bp: "", pr: "", weight: "", glucose: "" });
+        setVitalsData({ temp: "", bp: "", bpUpper: "", bpLower: "", pr: "", weight: "", glucose: "" });
         setVitalsData({ temp: "", bp: "", pr: "", weight: "" });
         await fetchBookings();
         refreshPatientBookings();
@@ -15132,53 +16366,56 @@ export default function OpManagement() {
     handlePrintPrescription(booking);
   };
 
-  const handlePrintPrescription = (booking) => {
+  // ✅ Prescription: design Settings me save hua hai (API se aata hai) — yahan patient ka data bharke print hota hai
+  const handlePrintPrescription = async (booking) => {
     const b = booking || selectedBookingForPrescription;
     if (!b) { showToast("No prescription data to print", "error"); return; }
+    // popup block na ho isliye window pehle hi khol lo
     const win = window.open("", "_blank", "width=800,height=1100");
     if (!win) return;
-    win.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Prescription</title>
-        <style>
-          * { margin:0; padding:0; box-sizing:border-box; }
-          html, body { margin: 0; padding: 0; background: #fff; width: 100%; }
-          .prescription-page { width: 210mm; max-width: 210mm; height: 293mm; max-height: 293mm; overflow: hidden; page-break-inside: avoid; break-inside: avoid; position: absolute; top: 0; left: 0; background: #fff; display: block; margin: 0; padding: 0; }
-          .prescription-page img { width: 100%; height: auto; display: block; margin: 0; padding: 0; }
-          .overlay-print { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
-          .overlay-print .fld { position: absolute; font-size: 15px; font-weight: 600; color: #1a1a1a; letter-spacing: 0.2px; line-height: 1.3; }
-          @page { size: A4; margin: 0; }
-          @media print {
-            html, body { margin: 0 !important; padding: 0 !important; height: 0 !important; min-height: 0 !important; overflow: hidden !important; }
-            .prescription-page { margin: 0 !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; height: calc(100vh - 3mm) !important; max-height: calc(100vh - 3mm) !important; page-break-after: avoid; break-after: avoid; page-break-before: avoid; break-before: avoid; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="prescription-page">
-          <img src="${prescriptionTemplate}" alt="Prescription" />
-          <div class="overlay-print">
-            <div class="fld" style="top:102px;left:90px;max-width:280px;">${b.patientTitle || ""} ${b.patientName || "N/A"}</div>
-            <div class="fld" style="top:106px;right:40px;">${formatDateToDDMMYYYY(b.appointmentDate || b.date)}</div>
-            <div class="fld" style="top:138px;left:90px;">${b.patientAge || "N/A"}</div>
-            <div class="fld" style="top:138px;left:320px;">${b.patientGender || "N/A"}</div>
-            <div class="fld" style="top:138px;right:100px;">${b.patientPhone || "N/A"}</div>
-            <div class="fld" style="top:168px;left:90px;max-width:320px;">${b.purpose || "N/A"}</div>
-            <div class="fld" style="top:200px;left:90px;">${b.vitalsTemp || ""}</div>
-            <div class="fld" style="top:200px;left:300px;">${b.vitalsBp || ""}</div>
-            <div class="fld" style="top:200px;left:500px;">${b.vitalsPr || ""}</div>
-            <div class="fld" style="top:200px;right:80px;">${b.vitalsWeight || ""}</div>
-            ${b.vitalsGlucose ? `<div class="fld" style="top:240px;right:40px;white-space:nowrap;font-size:16px;font-weight:800;color:#1d4ed8;-webkit-print-color-adjust:exact;print-color-adjust:exact;">Glucose: ${b.vitalsGlucose}mg/dl</div>` : ""}
-          </div>
-        </div>
-        <script>window.onload = function() { window.print(); }</script>
-      </body>
-      </html>
-    `);
-    win.document.close();
-    win.focus();
+    win.document.write("<p style='font-family:Arial;padding:20px'>Prescription load ho raha hai…</p>");
+
+    try {
+      let presDoc = null;
+      try {
+        presDoc = await fetchLatestCustomDoc(api, "prescription", localStorage.getItem("clientId"));
+      } catch (err) {
+        console.error("Custom prescription fetch error:", err);
+      }
+      if (!presDoc) {
+        showToast("Settings me prescription design save nahi hai — default design use ho raha hai", "error");
+      }
+      const { clinic, doctors } = hydratePrescriptionConfig(presDoc?.config);
+      const design = presDoc?.design || "classic";
+      const logoData = await billToDataUrl(clinic.logoUrl);
+
+      const values = {
+        name: `${b.patientTitle || ""} ${b.patientName || "N/A"}`.trim(),
+        date: formatDateToDDMMYYYY(b.appointmentDate || b.date),
+        age: b.patientAge || "N/A",
+        gender: b.patientGender || "N/A",
+        mobile: b.patientPhone || "N/A",
+        diagnosis: b.purpose || "N/A",
+        // ✅ Units auto add (sirf number/BP type hua ho to; pehle se unit likha ho to double nahi hoga)
+        temp: withVitalUnit(b.vitalsTemp, "°F"),
+        bp: withVitalUnit(b.vitalsBp, "mmHg"),
+        pr: withVitalUnit(b.vitalsPr, "bpm"),
+        weight: withVitalUnit(b.vitalsWeight, "Kg"),
+        glucose: b.vitalsGlucose || "",
+        patientId: b.patientId || b.pid || "",
+      };
+
+      const html = buildPrescriptionHtmlFromConfig(clinic, doctors, design, values, logoData)
+        .replace("</body>", "<script>window.onload = function() { window.print(); }</script></body>");
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      win.focus();
+    } catch (err) {
+      console.error("Prescription print error:", err);
+      showToast("Prescription generate nahi ho paya", "error");
+      try { win.close(); } catch (e) { /* ignore */ }
+    }
   };
 
   const handlePrintInvoice = async () => {
@@ -15242,84 +16479,28 @@ export default function OpManagement() {
   };
 
 
+  // ✅ Bill ka design (logo, stamp, GST, colours, address, layout) Settings me save hua hai — API se latest lekar
+  // yahan real data (items, totals, patient) bharke bill HTML banta hai
   const buildBillHtml = async (bd, bk) => {
-    // ✅ 1. Logo Base64
-    let logoBase64 = "";
+    // 1. Saved bill config + design (API)
+    let billCfg = { ...DEFAULT_BILL_CONFIG };
+    let billDesign = "classic";
     try {
-      logoBase64 = await new Promise((resolve) => {
-        const img = new Image();
-        img.crossOrigin = "Anonymous";
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          canvas.width = img.width;
-          canvas.height = img.height;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0);
-          resolve(canvas.toDataURL("image/png"));
-        };
-        img.onerror = () => resolve("");
-        img.src = logo;
-      });
-    } catch (err) { console.log("Logo load error:", err); }
-
-    // ✅ 2. Stamp Base64
-    let stampBase64 = "";
-    try {
-      stampBase64 = await new Promise((resolve) => {
-        const img = new Image();
-        img.crossOrigin = "Anonymous";
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          canvas.width = img.width;
-          canvas.height = img.height;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0);
-          resolve(canvas.toDataURL("image/png"));
-        };
-        img.onerror = () => resolve("");
-        img.src = companyStamp;
-      });
-    } catch (err) { console.log("Stamp load error:", err); }
-
-    // ✅ 3. Rows Generation (har item ki alag row; baad me pages me baanti jayengi)
-    const items = bd.items || [];
-
-    // 🔧 PAGINATION SETTINGS: ek page (148mm) me kitni rows aayengi
-    // ROWS_PER_FULL_PAGE  = aisa page jo last nahi hai (header + rows + prepared by/stamp + footer)
-    // ROWS_PER_LAST_PAGE  = last page (rows + total + net payable + stamp + footer, isliye kam rows)
-    const ROWS_PER_FULL_PAGE = 12;
-    const ROWS_PER_LAST_PAGE = 8;
-
-    const rowCellStyle = "padding:2px 6px; border-bottom: 1px solid #ccc; font-size:10.5px; font-weight: normal; line-height:1.25;";
-    const rowHtmlList = items.map((item, i) => {
-      const amount = Number(item.amount) || 0;
-      const itemDiscount = 0;
-      const rowTotal = amount - itemDiscount;
-      return `
-        <tr style="page-break-inside: avoid; break-inside: avoid;">
-          <td style="${rowCellStyle} text-align:center;">${i + 1}</td>
-          <td style="${rowCellStyle} text-align:left;">${item.name}</td>
-          <td style="${rowCellStyle} text-align:center;">₹ ${amount.toFixed(2)}</td>
-          <td style="${rowCellStyle} text-align:center;">₹ ${itemDiscount.toFixed(2)}</td>
-          <td style="${rowCellStyle} text-align:left; padding-left: 40px;">₹ ${rowTotal.toFixed(2)}</td>
-        </tr>`;
-    });
-
-    // Rows ko pages me todo
-    const pageChunks = [];
-    {
-      let idx = 0;
-      let remaining = rowHtmlList.length;
-      while (remaining > ROWS_PER_LAST_PAGE) {
-        // last page pe kam se kam 1 row zaroor rahe
-        const take = Math.min(ROWS_PER_FULL_PAGE, remaining - 1);
-        pageChunks.push(rowHtmlList.slice(idx, idx + take));
-        idx += take;
-        remaining -= take;
+      const billDoc = await fetchLatestCustomDoc(api, "bill", localStorage.getItem("clientId"));
+      if (billDoc) {
+        billCfg = hydrateBillConfig(billDoc.config);
+        billDesign = billDoc.design || "classic";
       }
-      pageChunks.push(rowHtmlList.slice(idx)); // last page
-    }
-    const totalPages = pageChunks.length;
+    } catch (err) { console.log("Custom bill config fetch error:", err); }
+
+    // 2. Logo / Stamp Base64
+    const [logoBase64, stampBase64] = await Promise.all([
+      billToDataUrl(billCfg.logoUrl),
+      billToDataUrl(billCfg.stampUrl),
+    ]);
+
+    // 3. Rows / totals / invoice no
+    const items = bd.items || [];
 
     // Total Calculations
     let calculatedGrossTotal = 0;
@@ -15359,7 +16540,7 @@ export default function OpManagement() {
     if (!finalInvoiceNo) {
       let currentCount = parseInt(localStorage.getItem(invKey) || "0", 10) + 1;
       const seqStr = String(currentCount).padStart(2, "0");
-      finalInvoiceNo = `TH${currentYear}${seqStr}`;
+      finalInvoiceNo = `${billCfg.invoicePrefix || "TH"}${currentYear}${seqStr}`;
       localStorage.setItem(bookingInvoiceKey, finalInvoiceNo);
       localStorage.setItem(invKey, String(currentCount));
     }
@@ -15368,332 +16549,29 @@ export default function OpManagement() {
     const billedBy = localStorage.getItem('employeeName') || 'Admin';
     const dueAmount = Number(bd.balanceAmount) || 0;
 
-    // ✅ Default patient address (khali ho to ye dikhega, N/A nahi)
-    const DEFAULT_PATIENT_ADDRESS = "Sri Sai Nagar, Madhapur, Hyderabad, Telangana 500081";
+    // ✅ Default patient address (khali ho to ye dikhega, N/A nahi) — Settings ke bill config se
+    const DEFAULT_PATIENT_ADDRESS = billCfg.defaultPatientAddress || "Sri Sai Nagar, Madhapur, Hyderabad, Telangana 500081";
     const patientAddressText = (bk?.patientAddress || "").trim() || DEFAULT_PATIENT_ADDRESS;
 
-    // ✅ Ek page ka HTML (header, bill-to, rows, footer, watermark har page pe same; totals + stamp sirf last page pe)
-    const buildPage = (pageRows, pageNo) => {
-      const isLast = pageNo === totalPages;
-      return `
-        <div class="a4-paper">
-          <img src="${logoBase64 || logo}" alt="Watermark" class="watermark-img" />
-
-          <div class="content-wrapper">
-            <!-- HEADER -->
-            <div class="header">
-              <div class="logo-section">
-                <img src="${logoBase64 || logo}" alt="Logo"/>
-              </div>
-              <div class="title-section">
-                <h1>BILL / INVOICE</h1>
-              </div>
-                         <div class="invoice-info">
-                <div class="inv-no">Invoice No: ${finalInvoiceNo}</div>
-                <div>Date: ${appointmentDateStr}</div>
-                <div class="gst-no">GST: 36AAJCT3528Q1ZN</div>
-              </div>
-            </div>
-
-            <!-- BILL TO SECTION -->
-            <div class="bill-to-section">
-              <div class="bill-to-title">Bill To</div>
-              <div class="bill-to-grid">
-
-                <div class="bill-col-left">
-                  <div class="bill-field">Name: <span class="val-bold">${bk?.patientTitle || ""} ${bk?.patientName || "N/A"}</span></div>
-                  <div class="bill-field">Address: <span class="address-val">${patientAddressText}</span></div>
-                </div>
-
-                <div class="bill-col-right">
-                  <div class="bill-field">Age/Gen: <span class="val-bold">${bk?.patientAge ? bk.patientAge + " years" : "N/A"}/${bk?.patientGender || "N/A"}</span></div>
-                  <div class="bill-field">Phone: <span>${bk?.patientPhone || "N/A"}</span></div>
-                  <div class="bill-field">Doctor: <span>${bd.doctorName || "N/A"}</span></div>
-                </div>
-
-              </div>
-            </div>
-
-            <!-- TABLE -->
-            <table>
-              <thead>
-                <tr>
-                  <th style="width: 8%;">S.No</th>
-                  <th style="width: 40%; text-align: left;">Test/Services</th>
-                  <th style="width: 18%;">Amount</th>
-                  <th style="width: 15%;">Disc</th>
-                  <th style="width: 19%; text-align: left; padding-left: 45px;">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${pageRows.join("")}
-                ${isLast ? `
-                <!-- TOTAL ROW -->
-                              <tr class="calc-row">
-                  <td colspan="2" style="text-align: right; color: #555;">Total:</td>
-                  <!-- 👇 yahan se font-weight hata diya (normal kar diya) -->
-                  <td style="font-weight: normal;">₹ ${calculatedGrossTotal.toFixed(2)}</td>
-                  <!-- 👇 disc wala bold hi rehne diya -->
-                  <td style="font-weight: bold;">₹ ${overallDiscount.toFixed(2)}</td>
-                  <!-- 👇 final amount wala bold kar diya -->
-                  <td style="text-align: left; padding-left: 40px; font-weight: bold;">₹ ${finalNetAmount.toFixed(2)}</td>
-                </tr>
-
-                <!-- NET PAYABLE -->
-                <tr>
-                  <td colspan="5" style="padding-top: 4px; border-bottom: none;">
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; width: 100%;">
-
-                      <!-- Left Side -->
-                      <div style="width: 50%; text-align: left;">
-                        <div class="amount-words-box">
-                          Amount in Words: <span style="font-weight: normal;">${numberToWords(finalNetAmount)}</span>
-                        </div>
-                        <div style="font-size: 10px; font-weight: bold; color: #333;">
-                          Payment Type: <span style="font-weight: normal;">${actualPaymentType}</span>
-                        </div>
-                      </div>
-
-                                        <!-- Right Side -->
-                      <div style="width: 50%; display: flex; flex-direction: column; align-items: flex-end; padding-right: 3%;">
-                        <div class="net-payable-text" style="font-weight: 900; font-size: 13px;">Net Payable: ₹ ${finalNetAmount.toFixed(2)}</div>
-                        <div class="due-box" style="padding-right: 12%; font-weight: 900;">Balance / Due: ₹ ${dueAmount.toFixed(2)}</div>
-                      </div>
-
-                    </div>
-                  </td>
-                </tr>
-
-                ` : `
-                <tr><td colspan="5" style="text-align:right; font-size:9px; font-style:italic; color:#555; padding:3px 6px; border:none;">Continued on next page...</td></tr>
-                `}
-              </tbody>
-            </table>
-
-            <!-- BOTTOM SECTION (ab har page pe) -->
-            <div class="bottom-section">
-              <div class="bottom-left-prep">
-                <div style="display: flex; gap: 20px;">
-                  <div>Prepared by: <span style="font-weight: normal;">${billedBy}</span></div>
-                  <div>Amount Rcvd by: <span style="font-weight: normal;">${billedBy}</span></div>
-                </div>
-              </div>
-
-              <!-- Stamp Section -->
-              <div class="stamp-section">
-                ${stampBase64 ? `<img src="${stampBase64}" alt="Stamp"/>` : ''}
-                <div class="sign-line">Authorised Signatory</div>
-                <div class="company-name">Timely HealthTech Pvt. LTD</div>
-              </div>
-            </div>
-
-
-
-
-            <!-- FOOTER -->
-            <div class="footer">
-              <div class="address-line">
-                <b>Address:</b> <span style="font-weight: normal;">${CLINIC_INFO.address}</span>
-              </div>
-
-              <!-- ✅ Need Help Row -->
-              <div class="need-help-row">
-                <span class="label-title">Need help?</span>
-                <span>Call: <span class="data-val">${CLINIC_INFO.contact}</span></span>
-                <span>Email: <span class="data-val">support@timelyhealth.in</span></span>
-                <span>Web: <span class="data-val">www.timelyhealth.in</span></span>
-              </div>
-            </div>
-
-
-          </div>
-          ${totalPages > 1 ? `<div style="position:absolute; right:5mm; bottom:2mm; z-index:2; font-size:9px; font-weight:normal; color:#333;">Page ${pageNo} of ${totalPages}</div>` : ""}
-        </div>`;
+    const billData = {
+      items: items.map((it) => ({ name: it.name, amount: Number(it.amount) || 0 })),
+      gross: calculatedGrossTotal,
+      discount: overallDiscount,
+      net: finalNetAmount,
+      due: dueAmount,
+      invoiceNo: finalInvoiceNo,
+      dateStr: appointmentDateStr,
+      patientName: `${bk?.patientTitle || ""} ${bk?.patientName || "N/A"}`.trim(),
+      patientAddress: patientAddressText,
+      ageGender: `${bk?.patientAge ? bk.patientAge + " years" : "N/A"}/${bk?.patientGender || "N/A"}`,
+      phone: bk?.patientPhone || "N/A",
+      doctorName: bd.doctorName || "N/A",
+      paymentType: actualPaymentType,
+      billedBy,
+      amountWords: numberToWords(finalNetAmount),
     };
 
-    const pagesHtml = pageChunks.map((rows, i) => buildPage(rows, i + 1)).join("");
-
-    // ✅ 4. FINAL HTML STRUCTURE (A4 Page, Content 148mm, No Extra Gaps)
-    return `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8"/>
-        <title>Invoice_${bk?.patientName || "Patient"}_${finalInvoiceNo}</title>
-        <style>
-          @page { size: A4; margin: 0; } /* 🔧 Paper size A4 (210x297mm) — content same, sirf paper bada */
-          * { margin: 0; padding: 0; box-sizing: border-box; font-family: Arial, sans-serif; }
-          /* 🔧 CHANGE 1: html/body ko exact page size (210x148mm) pe lock kiya, bg white, extra space/scroll nahi */
-          html, body { background: #fff; margin: 0; padding: 0; width: 210mm; display: block; }
-
-.a4-paper {
-  width: 210mm; height: 147.6mm; background: #fff; color: #000;
-  position: relative; overflow: hidden; 
-  box-shadow: none; /* Preview me shadow hatadi */
-  display: flex; flex-direction: column;
-  margin: 0; /* Left, right, top margin 0 */
-  /* 🔧 NEW: har page alag PDF page par jaye */
-  page-break-after: always; break-after: page;
-}
-.a4-paper:last-child { page-break-after: auto; break-after: auto; }
-
-          .content-wrapper {
-            position: relative; z-index: 1; display: flex; flex-direction: column;
-            /* 🔧 CHANGE 2: padding 5mm se kam kiya (top, right, bottom, left) */
-            height: 147.6mm; padding: 5mm 5mm 2mm 5mm;
-          }
-
-          /* ✅ Watermark: Ab sirf content area ke center me dikhega */
-          .watermark-img {
-            /* 🔧 CHANGE 3: fixed -> absolute (print me shift/extra space nahi aayega) */
-            position: absolute;
-            top: 50%; /* page ka center */
-            left: 50%; 
-            transform: translate(-50%, -50%);
-            width: 80mm; 
-            opacity: 0.08; 
-            z-index: 0; 
-            pointer-events: none;
-          }
-
-          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #ccc; padding-bottom: 2px; margin-bottom: 4px; position: relative; }
-          .logo-section { width: 160px; margin-top: 5px; }
-          .logo-section img { max-width: 100%; max-height: 55px; object-fit: contain; }
-
-          .title-section { position: absolute; left: 50%; transform: translateX(-50%); top: 0; }
-                    .title-section h1 { 
-            font-size: 16px; 
-            font-weight: bold; 
-            text-transform: uppercase; 
-            background-color: #1e3a8a; 
-            color: #fff; 
-            display: inline-block; 
-            padding: 6px 25px; /* Padding thodi badhayi taaki capsule acha lage */
-            border-radius: 25px; /* 👈 Ye line add karo capsule ke liye */
-            letter-spacing: 1px; 
-          }
-
-          /* ✅ Invoice Info: Thoda left shift kiya, Invoice No & GST ka size badhaya */
-                    .invoice-info { 
-            text-align: left; 
-            font-size: 10px; 
-            line-height: 1.4; 
-            font-weight: bold; 
-            margin-top: 0; 
-            margin-right: 40px; /* 👈 Bas ye ek line add karni hai, value 30px ya 50px apne hisaab se rakhna */
-          }
-          .invoice-info div { margin-bottom: 2px; }
-          .invoice-info .inv-no { font-size: 11.5px; } /* Invoice No size badhaya */
-          .invoice-info .gst-no { font-size: 11.5px; } /* GST size badhaya */
-
-          .bill-to-section { margin: 2px 0 4px 0; }
-          .bill-to-title { font-size: 10px; font-weight: bold; color: #1e3a8a; text-transform: uppercase; border-bottom: 1px solid #eee; padding-bottom: 1px; margin-bottom: 3px; letter-spacing: 0.5px; }
-
-          .bill-to-grid { display: flex; justify-content: space-between; }
-          .bill-col-left { width: 60%; padding-left: 19px; /* 🔧 Name/Address ka left edge S.No ke barabar */ display: flex; flex-direction: column; gap: 2px; font-size: 10px; font-weight: bold; }
-          .bill-col-right { width: 35%; padding-left: 55px; /* 🔧 Age/Gen, Phone, Doctor ka left edge Disc ke barabar */ display: flex; flex-direction: column; gap: 2px; font-size: 10px; font-weight: bold; align-items: flex-start; }
-          
-          .bill-field { display: flex; gap: 4px; align-items: baseline; }
-          .bill-field span { font-weight: normal; font-size: 12px; }
-          
-          .bill-field .val-bold { font-weight: bold; font-size: 12px; }
-          
-          .address-val { display: inline-block; max-width: 220px; word-break: break-word; white-space: normal; line-height: 1.2; }
-
-          table { width: 100%; border-collapse: collapse; }
-          th { border-bottom: 1px solid #333; border-top: 1px solid #333; padding: 4px; font-size: 10px; font-weight: bold; text-align: center; }
-          td { font-size: 10px; padding: 4px; text-align: center; }
-
-          /* ✅ Total Size Increased & Bold */
-          .calc-row td { padding: 5px 4px; font-size: 12px; font-weight: 900; border-bottom: 1px solid #ccc; border-top: 1px solid #ccc; background: rgba(249, 249, 249, 0.9); text-align: center; }
-
-          /* ✅ Net Payable: Green Capsule Button */
-          .net-payable-text { 
-            text-align: center; 
-            font-weight: bold; 
-            font-size: 12px; 
-            color: #ffffff; 
-            background-color: #15803d; 
-            padding: 4px 15px; 
-            border-radius: 20px; 
-            margin-top: 2px; 
-            display: inline-block; 
-            min-width: 180px;
-            box-shadow: none; /* shadow hata diya */
-          }
-          
-          .due-box { 
-            font-size: 11px; 
-            font-weight: bold; 
-            text-align: right; 
-            margin-top: 3px; 
-            color: #d32f2f; 
-          }
-          /* ✅ Amount in Words: Bada amount aane par automatic next line me break hoga */
-          .amount-words-box { 
-            font-size: 10px; 
-            font-weight: bold; 
-            color: #333; 
-            margin-bottom: 2px; 
-            max-width: 250px; 
-            white-space: normal; 
-            word-wrap: break-word; 
-            line-height: 1.3;
-          }
-
-          .bottom-section { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 4px; }
-          
-          /* ✅ Prepared by Size Increased */
-          .bottom-left-prep { display: flex; flex-direction: column; gap: 2px; font-size: 12px; font-weight: bold; padding-bottom: 2px; }
-
-                    /* ✅ Stamp Section Left Shifted */
-          .stamp-section { 
-            text-align: center; 
-            display: flex; 
-            flex-direction: column; 
-            align-items: center; 
-            margin-bottom: 0; 
-            position: relative; 
-            margin-right: 40px; /* 👈 Right margin badha kar left shift kiya */
-          }
-          .stamp-section img { width: 120px; opacity: 1; margin-bottom: -22px; }
-          .stamp-section .sign-line { font-size: 9px; font-weight: bold; width: 150px; margin: 0 auto; margin-top: -2px; }
-          .stamp-section .company-name { font-size: 8px; font-weight: bold; margin-top: 0px; color: #1e3a8a; }
-
-          .footer { border-top: 1px solid #ccc; margin-top: 6px; /* 🔧 footer ab Prepared by ke just neeche, gap nahi */ padding-top: 4px; font-size: 10px; }
-          
-          /* ✅ Footer Address Size Increased */
-          .footer .address-line { font-size: 11px; line-height: 1.2; margin-bottom: 4px; white-space: normal; width: 100%; display: block; }
-
-           .need-help-row {
-            display: flex;
-            justify-content: space-between; /* Isse sab barabar batega */
-            align-items: center;
-            font-size: 14.5px;
-            color: #1e3a8a;
-            padding-top: 8px; 
-            padding-left: 5px;
-            padding-right: 80px; /* 👈 Right side me thoda gap badhaya taaki Email/Web left aaye */
-          }
-          .need-help-row span { white-space: nowrap; }
-          
-          .need-help-row .label-title { font-weight: bold; font-size: 14.5px; }
-          .need-help-row .data-val { font-weight: bold; font-size: 15px; } 
-
-
-          @media print {
-            body { background: #fff; padding: 0; display: block; }
-            .a4-paper { box-shadow: none; width: 210mm; height: 147.6mm; margin: 0; }
-            .watermark-img { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-            * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          }
-        </style>
-      </head>
-      <body>
-        ${pagesHtml}
-      </body>
-      </html>
-    `;
+    return buildBillHtmlFromConfig(billCfg, billDesign, billData, logoBase64, stampBase64);
   };
   const saveInvoiceToBackend = async (bookingId, billHtml) => {
     if (!bookingId || !billHtml) return null;
@@ -20822,32 +21700,36 @@ export default function OpManagement() {
                     <p className="text-[10px] text-gray-500">{vitalsBooking.patientName}</p>
                   </div>
                 </div>
-                <button onClick={() => { setShowVitalsModal(false); setVitalsBooking(null); setVitalsData({ temp: "", bp: "", pr: "", weight: "", glucose: "" }); }} className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100"><FaTimes className="w-4 h-4" /></button>
+                <button onClick={() => { setShowVitalsModal(false); setVitalsBooking(null); setVitalsData({ temp: "", bp: "", bpUpper: "", bpLower: "", pr: "", weight: "", glucose: "" }); }} className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100"><FaTimes className="w-4 h-4" /></button>
               </div>
               <div className="p-5 space-y-3">
                 <div>
                   <label className="block text-[11px] font-bold text-pink-700 uppercase tracking-wider mb-1">
                     Temp <span className="text-[9px] font-semibold text-gray-500 normal-case">(°F)</span>
                   </label>
-                  <input type="text" value={vitalsData.temp} onChange={(e) => setVitalsData((prev) => ({ ...prev, temp: e.target.value }))} className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+                  <input type="text" inputMode="decimal" maxLength={5} placeholder="e.g. 98.6" value={vitalsData.temp} onChange={(e) => setVitalsData((prev) => ({ ...prev, temp: e.target.value.replace(/[^\d.]/g, "") }))} className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-pink-700 uppercase tracking-wider mb-1">
                     BP <span className="text-[9px] font-semibold text-gray-500 normal-case">(mmHg)</span>
                   </label>
-                  <input type="text" value={vitalsData.bp} onChange={(e) => setVitalsData((prev) => ({ ...prev, bp: e.target.value }))} className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+                  <div className="flex items-center w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-pink-200 focus-within:border-pink-400">
+                    <input type="text" inputMode="numeric" maxLength={3} placeholder="Upper" value={vitalsData.bpUpper || ""} onChange={(e) => setVitalsData((prev) => ({ ...prev, bpUpper: e.target.value.replace(/\D/g, "").slice(0, 3) }))} className="w-1/2 min-w-0 bg-transparent outline-none text-sm text-center" />
+                    <span className="px-2 text-gray-500 font-semibold">/</span>
+                    <input type="text" inputMode="numeric" maxLength={3} placeholder="Lower" value={vitalsData.bpLower || ""} onChange={(e) => setVitalsData((prev) => ({ ...prev, bpLower: e.target.value.replace(/\D/g, "").slice(0, 3) }))} className="w-1/2 min-w-0 bg-transparent outline-none text-sm text-center" />
+                  </div>
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-pink-700 uppercase tracking-wider mb-1">
                     Pulse <span className="text-[9px] font-semibold text-gray-500 normal-case">(beats/min)</span>
                   </label>
-                  <input type="text" value={vitalsData.pr} onChange={(e) => setVitalsData((prev) => ({ ...prev, pr: e.target.value }))} className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+                  <input type="text" inputMode="numeric" maxLength={3} placeholder="e.g. 72" value={vitalsData.pr} onChange={(e) => setVitalsData((prev) => ({ ...prev, pr: e.target.value.replace(/\D/g, "") }))} className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-pink-700 uppercase tracking-wider mb-1">
                     Weight <span className="text-[9px] font-semibold text-gray-500 normal-case">(Kg)</span>
                   </label>
-                  <input type="text" value={vitalsData.weight} onChange={(e) => setVitalsData((prev) => ({ ...prev, weight: e.target.value }))} className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+                  <input type="text" inputMode="decimal" maxLength={6} placeholder="e.g. 65" value={vitalsData.weight} onChange={(e) => setVitalsData((prev) => ({ ...prev, weight: e.target.value.replace(/[^\d.]/g, "") }))} className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-pink-700 uppercase tracking-wider mb-1">
@@ -20868,7 +21750,7 @@ export default function OpManagement() {
                 </div>
               </div>
               <div className="flex justify-end gap-3 px-5 py-3 border-t bg-gray-50/50 rounded-b-2xl">
-                <button onClick={() => { setShowVitalsModal(false); setVitalsBooking(null); setVitalsData({ temp: "", bp: "", pr: "", weight: "", glucose: "" }); }} className="px-4 py-2 rounded-lg text-xs font-bold bg-gray-200 hover:bg-gray-300 text-gray-700">Cancel</button>
+                <button onClick={() => { setShowVitalsModal(false); setVitalsBooking(null); setVitalsData({ temp: "", bp: "", bpUpper: "", bpLower: "", pr: "", weight: "", glucose: "" }); }} className="px-4 py-2 rounded-lg text-xs font-bold bg-gray-200 hover:bg-gray-300 text-gray-700">Cancel</button>
                 <button onClick={handleSaveVitals} disabled={savingVitals} className="px-5 py-2 rounded-lg text-xs font-bold bg-pink-600 hover:bg-pink-700 text-white shadow-sm flex items-center gap-1.5 disabled:opacity-50">
                   {savingVitals ? <FiRefreshCw className="w-3.5 h-3.5 animate-spin" /> : <FiCheckCircle className="w-3.5 h-3.5" />}
                   {savingVitals ? "Saving..." : "Save Vitals"}
@@ -20959,4 +21841,3 @@ export default function OpManagement() {
     </div>
   );
 }
-

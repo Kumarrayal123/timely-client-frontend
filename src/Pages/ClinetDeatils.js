@@ -4,25 +4,8 @@ import { ArrowLeft, Loader2, MapPin, Phone, Clock, Check } from 'lucide-react';
 import Header from './Header';
 import BookingModal from '../Components/BookingModal';
 
-const SLOTS_API = 'https://api.timelyhealth.in/api/appointment-slots/doctorslots';
-const ALL_SLOTS_API = 'https://api.timelyhealth.in/api/appointment-slots';
+const SLOTS_API = 'http://localhost:5001/api/appointment-slots/doctorslots';
 const CONTENT_API = 'https://api.svvclinic.com/api/content';
-
-const normalizeDoctorName = (name = '') =>
-  String(name)
-    .toLowerCase()
-    .replace(/\bdr\.?\s*/g, '')
-    .replace(/[^a-z0-9]/g, '');
-
-const KNOWN_DOCTOR_SLOT_IDS = {
-  skarunakar: '6aad3451cad6101653510206',
-  abhignajupaka: '6a8d8d3d23d85c15a9da8cd1',
-  vamshikrishna: '6abf5e72956673270ad84ae1',
-  vsatyavedam: '6aad334acad610165350fb7d',
-  khadeer: '6ae09d127fcd590fa3e52641',
-  mtbalaji: '6aba50ebada6b3376b394bf5',
-  jhonpaul: '6b0041b0a7a9d09d6e3b679c',
-};
 
 const FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?q=80&w=600&auto=format&fit=crop';
@@ -78,7 +61,6 @@ const ClientDetails = () => {
   const location = useLocation();
   const passedDoctor = location.state?.doctor || null;
 
-  // Build 7-day date strip starting from today
   const dateOptions = useMemo(() => {
     const days = [];
     const base = new Date();
@@ -98,15 +80,14 @@ const ClientDetails = () => {
 
   const [selectedDate, setSelectedDate] = useState(dateOptions[0].key);
   const [content, setContent] = useState(INITIAL_API_DATA);
-  const [doctorSlotIdMap, setDoctorSlotIdMap] = useState(KNOWN_DOCTOR_SLOT_IDS);
   const [slots, setSlots] = useState([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slotsError, setSlotsError] = useState('');
   const [selectedSlot, setSelectedSlot] = useState(null);
-  const [activeTab, setActiveTab] = useState('doctor'); // 'doctor' | 'clinic'
+  const [activeTab, setActiveTab] = useState('doctor');
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
 
-  // Fetch clinic content (clinicInfo + about + doctors + services)
+  // Fetch clinic content
   useEffect(() => {
     let live = true;
     fetch(CONTENT_API)
@@ -127,7 +108,6 @@ const ClientDetails = () => {
     };
   }, []);
 
-  // Merge passed doctor with full doctor record from API content if available
   const apiMatchedDoctor = useMemo(() => {
     if (!content.doctors || content.doctors.length === 0) return null;
     if (passedDoctor?.name) {
@@ -140,48 +120,16 @@ const ClientDetails = () => {
     return content.doctors[0];
   }, [content.doctors, passedDoctor]);
 
-  const targetDoctorName = passedDoctor?.name || apiMatchedDoctor?.name || '';
-  const resolvedDoctorId = useMemo(() => {
-    if (passedDoctor?.doctorId) return passedDoctor.doctorId;
-    if (apiMatchedDoctor?.doctorId) return apiMatchedDoctor.doctorId;
-    const key = normalizeDoctorName(targetDoctorName);
-    return key ? doctorSlotIdMap[key] || '' : '';
-  }, [passedDoctor, apiMatchedDoctor, targetDoctorName, doctorSlotIdMap]);
+  // Doctor ID directly from passedDoctor (set by TimelyDoctors from getalldoctors API)
+  const resolvedDoctorId = passedDoctor?.doctorId || passedDoctor?.id || '';
 
-  // If doctor isn't in known map yet, discover doctorId from all appointment slots
-  useEffect(() => {
-    if (!targetDoctorName || resolvedDoctorId) return;
-    let live = true;
-    fetch(ALL_SLOTS_API)
-      .then((r) => r.json())
-      .then((d) => {
-        if (!live || !d?.slots) return;
-        const discovered = {};
-        d.slots.forEach((s) => {
-          if (s.doctorName && s.doctorId) {
-            const k = normalizeDoctorName(s.doctorName);
-            if (k && !discovered[k]) discovered[k] = s.doctorId;
-          }
-        });
-        if (Object.keys(discovered).length > 0) {
-          setDoctorSlotIdMap((prev) => ({ ...discovered, ...prev }));
-        }
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [targetDoctorName, resolvedDoctorId]);
-
-  // Fetch doctor slots whenever selectedDate or resolvedDoctorId changes
+  // Fetch slots
   useEffect(() => {
     if (!selectedDate) return;
     if (!resolvedDoctorId) {
       setSlots([]);
       setSelectedSlot(null);
-      if (targetDoctorName) {
-        setSlotsError('No slots available for this doctor on the selected date.');
-      }
+      setSlotsError('Doctor ID not available. Please go back and try again.');
       return;
     }
 
@@ -220,7 +168,7 @@ const ClientDetails = () => {
     };
 
     fetchSlots();
-  }, [selectedDate, resolvedDoctorId, targetDoctorName]);
+  }, [selectedDate, resolvedDoctorId]);
 
   const clinic = content.clinicInfo;
   const about = content.about;
@@ -230,7 +178,7 @@ const ClientDetails = () => {
       passedDoctor?.name ||
       apiMatchedDoctor?.name ||
       slots[0]?.doctorName ||
-      'Dr. Vamshi Krishna',
+      'Doctor',
     designation:
       passedDoctor?.designation ||
       apiMatchedDoctor?.designation ||
@@ -288,9 +236,7 @@ const ClientDetails = () => {
             <h1 className="text-lg sm:text-xl font-bold text-[#26204A] leading-snug">
               {activeDoctor.name}
             </h1>
-            <p className="text-xs text-[#6B6585] mt-0.5">
-              {clinic.area}
-            </p>
+            <p className="text-xs text-[#6B6585] mt-0.5">{clinic.area}</p>
           </div>
         </div>
 
@@ -389,7 +335,6 @@ const ClientDetails = () => {
 
         {/* Tabbed About Card */}
         <div className="bg-gradient-to-br from-[#f4f2f8] to-[#e4e1ed] rounded-2xl p-6 sm:p-8 border border-[#d4d0e6]/60">
-          {/* Tabs */}
           <div className="flex items-center gap-6 border-b border-[#d4d0e6] mb-6">
             <button
               type="button"
@@ -613,7 +558,7 @@ const ClientDetails = () => {
         </div>
       </div>
 
-      {/* BookingModal */}
+      {/* BookingModal — doctorId passed from API */}
       <BookingModal
         isOpen={isBookingModalOpen}
         onClose={() => setIsBookingModalOpen(false)}
@@ -621,6 +566,7 @@ const ClientDetails = () => {
         initialSpecialty={activeDoctor.specialty || activeDoctor.designation || ''}
         initialDate={selectedDate}
         initialSlot={selectedSlot}
+        doctorId={resolvedDoctorId}
         doctors={content.doctors}
         services={content.services}
         clinicInfo={clinic}

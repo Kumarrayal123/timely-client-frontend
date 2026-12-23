@@ -1496,17 +1496,12 @@ const Services = () => {
         {/* ===================== HEADER WITH SEARCH AND SORT ===================== */}
         <div className="hidden lg:flex items-center justify-between gap-3 flex-wrap mb-4">
           <div className="flex items-center gap-3 flex-1 min-w-0">
-            <h1 className="emp-dash__greeting text-lg sm:text-xl font-bold whitespace-nowrap">
-              Service <span>Management</span>
-            </h1>
+          
           </div>
 
           {/* Right side: Search + Sort + Actions */}
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="emp-dash__date-pill flex-shrink-0">
-              <FaFileMedical />
-              <span>{services.length} Clinical Services</span>
-            </div>
+           
             {/* Search */}
             <div className="relative min-w-[180px]">
               <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs" />

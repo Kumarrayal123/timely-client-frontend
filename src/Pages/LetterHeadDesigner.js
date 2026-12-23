@@ -3481,26 +3481,13 @@ const LetterHeadDesigner = () => {
           {/* Page Header */}
           <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md">
-                <Building2 className="w-6 h-6" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-gray-900">Letter Head Management</h1>
-                <p className="text-xs text-gray-500">
-                  Manage and create professional letter heads (A4 Size)
-                </p>
+             
+              <div>              
               </div>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              <button
-                onClick={fetchLetterheads}
-                className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-all shadow-sm"
-                title="Refresh"
-              >
-                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-                <span className="hidden sm:inline">Refresh</span>
-              </button>
+           
 
               {/* ADD NEW LETTERHEAD BUTTON */}
               <button

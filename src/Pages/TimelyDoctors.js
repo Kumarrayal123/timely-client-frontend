@@ -5,12 +5,12 @@ import Header from './Header';
 import { ScrollReveal, ScrollText } from '../Components/ScrollReveal';
 
 const FALLBACK_IMAGES = [
-   'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?q=80&w=600&auto=format&fit=crop',
+  'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?q=80&w=600&auto=format&fit=crop',
   'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?q=80&w=600&auto=format&fit=crop',
   'https://images.unsplash.com/photo-1622253692010-333f2da6031d?q=80&w=600&auto=format&fit=crop',
 ];
 
-const API_URL = 'https://api.svvclinic.com/api/content';
+const API_URL = 'http://localhost:5001/api/doctors/getalldoctors';
 
 /* ─────────────── TIMELY DOCTORS PAGE CONTENT ─────────────── */
 const TimelyDoctors = () => {
@@ -31,15 +31,18 @@ const TimelyDoctors = () => {
         }
         const json = await response.json();
 
-        const apiDoctors = json?.data?.doctors || [];
+        // API response shape: { success, message, data: [...], pagination }
+        const apiDoctors = Array.isArray(json?.data) ? json.data : [];
+
         const mapped = apiDoctors.map((doc, index) => ({
           id: doc._id || index + 1,
-          specialty: doc.department || doc.specialization || 'General',
+          specialty: doc.specialization || doc.department || 'General',
           designation: doc.designation || '',
           name: doc.name || 'Doctor',
           qualification: doc.qualification || '',
-          experience: doc.experience || null,
-          availability: doc.availability || '',
+          experience:
+            doc.experience != null ? `${doc.experience} yrs experience` : null,
+          availability: doc.availableTime || '',
           image: doc.image || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length],
         }));
 

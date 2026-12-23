@@ -152,7 +152,7 @@ const htmlToPdfBlob = async (html, pageSelector, pageHmm) => {
       Math.max(doc.documentElement.scrollHeight, 300 * MM_TO_PX) + "px";
 
     const pages = Array.from(doc.querySelectorAll(pageSelector));
-    if (!pages.length) throw new Error("PDF ke liye page nahi mila.");
+   if (!pages.length) throw new Error("No page found for PDF.");
 
     const orientation = pageHmm > 210 ? "portrait" : "landscape";
     const pdf = new jsPDF({
@@ -231,7 +231,6 @@ function OpSettings() {
     <div className="min-h-screen bg-slate-50 p-2 sm:p-4 lg:p-6">
       <div className="w-full space-y-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-800">Settings</h1>
         </div>
 
         <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto">
@@ -448,7 +447,7 @@ function PrescriptionSettingsPanel({ clientId }) {
   };
 
   const handleDeleteFromTable = async (id) => {
-    if (!window.confirm("Is prescription ko delete karna hai?")) return;
+    if (!window.confirm("Delete this prescription?")) return;
     try {
       await api.delete(
         `${CUSTOMDOC_BASE}/custom-prescriptions/${encodeURIComponent(clientId)}/${id}`,
@@ -522,7 +521,7 @@ function PrescriptionSettingsPanel({ clientId }) {
       {listLoading && (
         <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600">
           <FiRefreshCw className="w-3.5 h-3.5 animate-spin" />
-          Saved prescriptions load ho rahe hain…
+          Loading saved prescriptions…
         </div>
       )}
       {listError && (
@@ -674,7 +673,7 @@ function UploadPrescriptionPanel() {
     setError("");
     if (!f) return;
     if (f.type !== "application/pdf") {
-      setError("Sirf PDF file allowed hai.");
+      setError("Only PDF files are allowed.");
       return;
     }
     setFile(f);
@@ -690,7 +689,7 @@ function UploadPrescriptionPanel() {
 
   const handleUpload = async () => {
     if (!file) {
-      setError("Pehle PDF select karo.");
+      setError("Please select a PDF first.");
       return;
     }
     setUploading(true);
@@ -702,7 +701,7 @@ function UploadPrescriptionPanel() {
       await api.post("/clients/prescription/upload", formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
-      setMessage("Prescription PDF successfully upload ho gaya.");
+      setMessage("Prescription PDF uploaded successfully.");
     } catch (err) {
       console.error("Upload error:", err);
       setError(
@@ -920,7 +919,7 @@ function DesignPrescriptionPanel({
     const f = e.target.files?.[0];
     if (!f) return;
     if (!f.type.startsWith("image/")) {
-      setError("Logo ke liye sirf image file allowed hai.");
+      setError("Only image files are allowed for the logo.");
       return;
     }
     const reader = new FileReader();
@@ -945,12 +944,12 @@ function DesignPrescriptionPanel({
   const handleGenerateClick = () => {
     setError("");
     if (!clinic.clinicName.trim()) {
-      setError("Clinic name zaroor daalo.");
+      setError("Please enter the clinic name.");
       return;
     }
     const validDoctors = doctors.filter((d) => d.name.trim());
     if (validDoctors.length === 0) {
-      setError("Kam se kam 1 doctor ka naam daalo.");
+      setError("Please enter at least 1 doctor name.");
       return;
     }
     setSelectedDesign(null);
@@ -981,7 +980,7 @@ function DesignPrescriptionPanel({
       setStep("preview");
     } catch (err) {
       console.error("Generate error:", err);
-      setError("Generate karne me problem aayi.");
+      setError("Failed to generate the preview.");
     } finally {
       setGenerating(false);
     }
@@ -1028,10 +1027,32 @@ function DesignPrescriptionPanel({
         })
       );
 
-      const base = `${CUSTOMDOC_BASE}/custom-prescriptions/${encodeURIComponent(clientId)}`;
-      const res = editingId
-        ? await api.put(`${base}/${editingId}`, fd, { headers: customDocHeaders(clientId) })
-        : await api.post(base, fd, { headers: customDocHeaders(clientId) });
+let res;
+if (editingId) {
+  const r = await fetch(
+    `http://localhost:5001/api/customdoc/update-prescriptions/${editingId}`,
+    {
+      method: "PUT",
+      headers: { "x-client-id": clientId },
+      body: fd,
+    }
+  );
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.message || "Update failed");
+  res = { data };
+} else {
+  const r = await fetch(
+    `http://localhost:5001/api/customdoc/custom-prescriptions/${encodeURIComponent(clientId)}`,
+    {
+      method: "POST",
+      headers: { "x-client-id": clientId },
+      body: fd,
+    }
+  );
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.message || "Save failed");
+  res = { data };
+}
 
       const saved = mapCustomDoc(res.data?.data || {});
       if (editingId) {
@@ -1047,7 +1068,7 @@ function DesignPrescriptionPanel({
     } catch (err) {
       console.error("Save prescription error:", err);
       setError(
-        err.response?.data?.message || err.message || "Prescription save nahi ho paya."
+        err.response?.data?.message || err.message || "Failed to save prescription."
       );
     } finally {
       setSaving(false);
@@ -1062,8 +1083,7 @@ function DesignPrescriptionPanel({
           Design Prescription PDF
         </div>
         <p className="text-xs text-slate-500">
-          Pehle clinic details, logo aur doctors fill karo. Uske baad Generate
-          dabao aur design choose karo.
+          Fill in the clinic details, logo and doctors first. Then click Generate and choose a design.
         </p>
 
         <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 space-y-3">
@@ -1126,7 +1146,7 @@ function DesignPrescriptionPanel({
         <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 space-y-4">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="text-xs font-bold uppercase text-slate-500">
-              Colours (har field ka color change karo)
+              Colours (change the colour of each field)
             </div>
             <button
               onClick={() => updateClinic("colors", { ...PRES_COLOR_DEFAULTS })}
@@ -1269,8 +1289,7 @@ function DesignPrescriptionPanel({
           </button>
         </div>
         <p className="text-xs text-slate-500">
-          Neeche se design choose karo — tabhi full prescription preview
-          dikhega.
+          Choose a design below — the full prescription preview will appear.
         </p>
 
         {error && (
@@ -3081,7 +3100,7 @@ function DesignBillPanel({ clientId, setSavedList, editingItem, clearEditingItem
       setStep("preview");
     } catch (err) {
       console.error("Bill generate error:", err);
-      setError("Generate karne me problem aayi.");
+      setError("Failed to generate the preview.");
     } finally {
       setGenerating(false);
     }

@@ -171,10 +171,7 @@ export default function MyPlans() {
       <div className="w-full space-y-5">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            <h1 className="text-2xl font-extrabold text-slate-800">My Plans</h1>
-            
-          </div>
+        
         </div>
 
         {/* Client summary */}

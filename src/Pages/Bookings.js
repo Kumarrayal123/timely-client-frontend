@@ -1,4 +1,4 @@
-// Bookings.js (Online Appointments) — OpManagement jaisa same UI, data: /getonlinebookings — COMPLETE (Per-Category Independent Payment + Per-Item Status Sync)
+// Bookings.js (Online Appointments) — OpManagement jaisa same UI, data: /getonlinebookings (api util) — COMPLETE (Per-Category Independent Payment + Per-Item Status Sync)
 // ✅ FIX: Table columns properly ordered — PID → Created At → Patient → ... → Referred By → BILL → Actions
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -11,7 +11,7 @@ import {
   FaPrint, FaCheckCircle, FaTimesCircle, FaFileInvoiceDollar, FaUserInjured,
   FaPlus, FaTrashAlt, FaEdit, FaEye, FaCheck, FaClipboardList, FaCalendarCheck,
   FaHistory, FaPrescription, FaFilePdf, FaServicestack, FaUserPlus, FaShareAlt,
-  FaPercent, FaGift, FaBuilding, FaClinicMedical, FaPills, FaFlask,
+  FaPercent, FaGift, FaBuilding, FaClinicMedical, FaPills, FaFlask, FaHome, FaCloudUploadAlt,
   FaMinusCircle, FaPlusCircle, FaUserTag, FaUserFriends,
   FaUserMd as FaUserMdIcon, FaExternalLinkAlt, FaMicroscope, FaLock,
   FaHeartbeat, FaNotesMedical, FaAllergies, FaTint, FaBirthdayCake, FaVenusMars,
@@ -23,7 +23,7 @@ import {
   FiUsers, FiUserCheck, FiClock, FiFilter, FiDownload, FiTrash2, FiPlus,
   FiEdit2, FiEye, FiRefreshCw, FiCheckCircle, FiXCircle, FiCalendar,
   FiFileText, FiDollarSign, FiPlusCircle, FiChevronDown, FiChevronUp,
-  FiAlertCircle, FiLock, FiUserX, FiUserPlus as FiUserPlusIcon, FiMoreVertical
+  FiAlertCircle, FiLock, FiUserX, FiUserPlus as FiUserPlusIcon, FiMoreVertical, FiCopy
 } from "react-icons/fi";
 import "./EmployeeDashboard.css";
 import "./EmployeeLeaves.css";
@@ -70,6 +70,18 @@ const BOOKING_STATUS_OPTIONS = [
   { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" }
 ];
+
+// ✅ B Type / Status par click karne par ye options (alag API se sirf booking status change hota hai)
+const BOOKING_STATUS_CHANGE_OPTIONS = [
+  { value: "walkin", label: "Walkin" },
+  { value: "waiting", label: "Waiting" },
+  { value: "show", label: "Show" },
+  { value: "noshow", label: "No Show" },
+  { value: "postponed", label: "Postpone" },
+  { value: "rescheduled", label: "Reschedule" },
+  { value: "cancelled", label: "Cancelled" },
+];
+const STATUS_SHORT = { confirmed: "CONF", pending: "PEND", consulting: "CONSULT", completed: "COMP", cancelled: "CANC", walkin: "WALKIN", waiting: "WAIT", show: "SHOW", noshow: "NO SHOW", postponed: "POSTPONE", rescheduled: "RESCHED" };
 
 const BOOKING_TYPE_OPTIONS = [
   { value: "All", label: "All Booking Types" },
@@ -136,6 +148,7 @@ const EMPTY_FORM = {
   status: "confirmed", offerApplied: null,
   transactionId: "",
   doctorConsultation: false,
+  regDateTime: "",   // ✅ Registration date+time (khali = abhi ka)
 };
 
 const CLINIC_INFO = {
@@ -235,7 +248,13 @@ const getStatusColors = (status) => {
     consulting: { bg: "bg-purple-50", text: "text-purple-700", border: "border-purple-200" },
     cancelled: { bg: "bg-red-50", text: "text-red-700", border: "border-red-200" },
     pending: { bg: "bg-gray-50", text: "text-gray-700", border: "border-gray-200" },
-    confirmed: { bg: "bg-blue-50", text: "text-blue-700", border: "border-blue-200" }
+    confirmed: { bg: "bg-blue-50", text: "text-blue-700", border: "border-blue-200" },
+    walkin: { bg: "bg-amber-50", text: "text-amber-700", border: "border-amber-200" },
+    waiting: { bg: "bg-yellow-50", text: "text-yellow-700", border: "border-yellow-200" },
+    show: { bg: "bg-emerald-50", text: "text-emerald-700", border: "border-emerald-200" },
+    noshow: { bg: "bg-rose-50", text: "text-rose-700", border: "border-rose-200" },
+    postponed: { bg: "bg-orange-50", text: "text-orange-700", border: "border-orange-200" },
+    rescheduled: { bg: "bg-indigo-50", text: "text-indigo-700", border: "border-indigo-200" }
   };
   return map[status?.toLowerCase()] || map.booked;
 };
@@ -278,6 +297,10 @@ const numberToWords = (num) => {
   return convert(Math.round(num)) + " Rupees Only";
 };
 
+// ✅ Prescription icon sirf Doctor Consultation wali booking me (lab / pharmacy-only me nahi)
+const hasDoctorConsultation = (b) => !!b && [...(Array.isArray(b.serviceItems) ? b.serviceItems : []), ...(Array.isArray(b.services) ? b.services : [])]
+  .some((x) => /doctor\s*consultation/i.test(String(x?.name || "")));
+
 const getBookingServices = (booking) => {
   if (!booking) return [];
   const fromServiceItems = Array.isArray(booking.serviceItems) && booking.serviceItems.length > 0 ? booking.serviceItems : null;
@@ -296,6 +319,7 @@ const getBookingServices = (booking) => {
       discountType: s.discountType || "₹",
       paidAmount: Number(s.paidAmount) || 0,
       transactionId: s.transactionId || "",
+      payments: s.payments || [],
       description: s.description || "",
       category: s.category || s.serviceCategory || s.type || "",
       paymentStatus: normalizedStatus,
@@ -325,16 +349,23 @@ const getBookingServices = (booking) => {
 
   return [...baseServices, ...reviewServices];
 };
-
 const classifyService = (svc) => {
   if (!svc) return "clinic";
-  const cat = (svc.category || svc.serviceCategory || svc.type || "").toString().toLowerCase();
+
+  const cat = (svc.category || svc.serviceCategory || svc.type || "")
+    .toString()
+    .toLowerCase();
+
   const name = (svc.name || "").toString().toLowerCase();
-  if (cat.includes("pharm") || cat.includes("medic") || name.includes("pharm") || name.includes("medic")) return "pharmacy";
-  if (cat.includes("lab") || cat.includes("test") || cat.includes("diagnos") || name.includes("lab") || name.includes("test")) return "lab";
+  const text = `${cat} ${name}`;
+
+  if (/\b(pharm\w*)/.test(text)) return "pharmacy";
+
+  if (/\b(lab|labs|laboratory|test|tests|testing|diagnos\w*)\b/.test(text))
+    return "lab";
+
   return "clinic";
 };
-
 
 
 // ✅ NEW — payment mode normalize helper
@@ -364,6 +395,19 @@ const addToRevenueBucket = (bucket, mode, amount) => {
 };
 
 
+// ✅ Ek item ke alag-alag payments (50 Online + 50 Cash) ko sahi bucket me daalo
+const addItemRevenue = (bucket, item, amount, fallbackMode) => {
+  let left = Number(amount) || 0;
+  (Array.isArray(item?.payments) ? item.payments : []).forEach((p) => {
+    const part = Math.min(Number(p.amount) || 0, left);
+    addToRevenueBucket(bucket, normalizePaymentMode(p.mode) ? p.mode : fallbackMode, part);
+    left -= part;
+  });
+  if (left > 0.001) {
+    addToRevenueBucket(bucket, normalizePaymentMode(item?.paymentMode) ? item.paymentMode : fallbackMode, left);
+  }
+};
+
 // ✅ Item (clinic/lab/pharmacy) discount helpers — ₹ ya % dono
 const itemDiscAmt = (price, discount, type) =>
   type === "%" ? ((Number(price) || 0) * (Number(discount) || 0)) / 100 : (Number(discount) || 0);
@@ -389,7 +433,7 @@ const rebuildItem = (s, patch, syncPaid) => {
   if (syncPaid) {
     const prevNet = r2(itemNetOf(s));
     const prevPaid = Number(s.paidAmount) || 0;
-    paid = prevPaid > 0 && prevPaid >= prevNet - 0.01 ? net : Math.min(prevPaid, net);
+    paid = (prevPaid > 0 && prevPaid >= prevNet - 0.01) || (prevNet <= 0.01 && "price" in patch) ? net : Math.min(prevPaid, net);
   }
   paid = r2(paid);
   const mode = (next.paymentMode || "").toString().trim();
@@ -672,8 +716,11 @@ const getCategoryPaymentModeDisplay = (booking, category) => {
 
   const modes = [];
   items.forEach((it) => {
-    const m = (it.paymentMode || "").toString().trim().toLowerCase();
-    if (m && m !== "n/a" && !modes.includes(m)) modes.push(m);
+    const list = it.payments?.length ? it.payments.map((p) => p.mode) : [it.paymentMode];
+    list.forEach((raw) => {
+      const m = (raw || "").toString().trim().toLowerCase();
+      if (m && m !== "n/a" && !modes.includes(m)) modes.push(m);
+    });
   });
   if (modes.length === 0) {
     const fallback = (booking.paymentType || "").toString().trim().toLowerCase();
@@ -801,6 +848,7 @@ const DateRangePopup = ({
     else if (fromDate && !toDate) {
       if (dateStr >= fromDate) {
         onToChange(dateStr);
+        onClose(); // ✅ From + To select hote hi calendar apne aap band
       } else {
         // User clicked earlier date → treat it as new FROM
         onFromChange(dateStr);
@@ -836,13 +884,6 @@ const DateRangePopup = ({
     if (!ymd) return "";
     const [y, m, d] = ymd.split("-");
     return `${d}/${m}/${y}`;
-  };
-
-  const isConfirmEnabled = !!(fromDate && toDate);
-
-  const handleConfirm = () => {
-    if (!isConfirmEnabled) return;
-    onClose();
   };
 
   return (
@@ -888,7 +929,7 @@ const DateRangePopup = ({
         <p className="text-[9px] text-gray-500 mt-1.5 text-center font-medium">
           {currentStep === 1 && "👆 Select the FROM date"}
           {currentStep === 2 && "👆 Now select the TO date"}
-          {currentStep === 3 && "✅ Both dates selected — click Confirm"}
+          {currentStep === 3 && "✅ Both dates selected"}
         </p>
       </div>
 
@@ -1003,21 +1044,15 @@ const DateRangePopup = ({
         >
           Cancel
         </button>
-        <button
-          type="button"
-          onClick={handleConfirm}
-          disabled={!isConfirmEnabled}
-          className={`text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 ${isConfirmEnabled
-            ? "text-white bg-blue-600 hover:bg-blue-700 shadow-sm"
-            : "text-gray-400 bg-gray-200 cursor-not-allowed"
-            }`}
-        >
-          <FaCheckCircle className="w-2.5 h-2.5" /> Confirm
-        </button>
       </div>
     </div>
   );
 };
+// ✅ Date/Month field pe kahin bhi click karo to picker khul jaye (sirf icon pe nahi)
+const openNativePicker = (e) => {
+  try { if (e.currentTarget.showPicker) e.currentTarget.showPicker(); } catch (err) { /* ignore */ }
+};
+
 export default function Bookings() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -1080,6 +1115,11 @@ export default function Bookings() {
   const [bookings, setBookings] = useState([]);
   const [filterOptionsSource, setFilterOptionsSource] = useState([]); // ✅ dropdown options: ALL bookings (unfiltered)
   const [backendStats, setBackendStats] = useState(null);
+  // ✅ NEW: table view — "classic" (pehle jaisa) ya "latest" (row expand karke payment details)
+  const [viewMode, setViewMode] = useState("classic"); // ✅ hamesha Classic se start hota hai
+  const [expandedRows, setExpandedRows] = useState({});
+  const changeViewMode = (v) => setViewMode(v);
+  const toggleRowExpand = (id) => setExpandedRows((prev) => (prev[id] ? {} : { [id]: true })); // ✅ ek time par sirf ek row open
   const [categoryBreakdown, setCategoryBreakdown] = useState(null);
   // ✅ SERVER PAGINATION states
   const [categoryRevenueServer, setCategoryRevenueServer] = useState(null); // cards ka category revenue (poore filtered set ka, server se)
@@ -1111,6 +1151,7 @@ export default function Bookings() {
   // Lab / Pharmacy rows (table ke Lab + / Pharmacy + popup jaise fields)
   const [catItems, setCatItems] = useState([]);
   const [catItemPrice, setCatItemPrice] = useState("");
+  const [hcPicker, setHcPicker] = useState(null); // "lab" | "cat" => Home Collection amount picker popup
 
 
   // Prescription upload related states
@@ -1167,25 +1208,25 @@ export default function Bookings() {
         const prevNet = catNet(s);
         const newNet = Math.round(catNet(next) * 100) / 100;
         const prevPaid = Number(s.paidAmount) || 0;
-        const wasFull = prevPaid > 0 && prevPaid >= prevNet - 0.01;
+        const wasFull = (prevPaid > 0 && prevPaid >= prevNet - 0.01) || (prevNet <= 0.01 && "price" in patch);
         next.paidAmount = wasFull ? newNet : Math.min(prevPaid, newNet);
       }
       return recalcCatItem(next);
     }));
   const removeCatItem = (index) => setCatItems((prev) => prev.filter((_, i) => i !== index));
-  const addCatItem = () => {
-    const raw = String(catItemPrice).trim();
+  const addCatItem = (isHome = false, overridePrice) => {
+    const raw = String(overridePrice !== undefined ? overridePrice : catItemPrice).trim();
     if (!raw) { showToast(`Please enter ${catMode === "lab" ? "lab" : "medicine"} amount`, "error"); return; }
     if (Number(raw) < 0) { showToast("Invalid amount", "error"); return; }
     const p = Number(raw) || 0;
     setCatItems((prev) => [...prev, {
       serviceId: "",
-      name: catMode === "lab" ? `Lab Test ${prev.length + 1}` : `Medicine ${prev.length + 1}`,
+      name: catMode === "lab" ? (isHome === true ? "Home Collection" : `Lab Test ${prev.length + 1}`) : `Medicine ${prev.length + 1}`,
       price: p, discount: 0, discountType: "₹",
-      paidAmount: 0, dueAmount: p, description: "",
+      paidAmount: p, dueAmount: 0, description: "", // ✅ Payment auto-fill (edit/clear kar sakte ho)
       paymentMode: "", paymentStatus: "Due", transactionId: "",
     }]);
-    setCatItemPrice("");
+    if (overridePrice === undefined) setCatItemPrice("");
   };
 
   // Mode buttons
@@ -1262,6 +1303,34 @@ export default function Bookings() {
     if (showForm) { setFormStep(1); setSvcCats([]); setCatItems([]); setCatItemPrice(""); setClinicMode(false); }
   }, [showForm]);
 
+  // ✅ Validity: patient ne isi doctor ko validity ke andar pehle paid consultation di hai => fee 0 (backend se check)
+  const [consultFree, setConsultFree] = useState(null);
+  useEffect(() => {
+    if (!showForm || editingId || !formData.doctorConsultation || !formData.doctorId) { setConsultFree(null); return; }
+    const phone = String(formData.phone || "").trim();
+    if (phone.length < 7) { setConsultFree(null); return; }
+    const doc = doctors.find((d) => (d._id || d.id) === formData.doctorId);
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      try {
+        const res = await api.get(`/appointment-slots/consultation-validity`, {
+          params: {
+            phone,
+            doctorId: formData.doctorId,
+            doctorName: doc?.name || "",
+            date: formData.appointmentDate || new Date().toISOString().split("T")[0],
+            validity: doc?.validity || "",
+          },
+        });
+        if (!cancelled) setConsultFree(res.data?.free ? { ...res.data, doctorId: formData.doctorId } : null);
+      } catch (err) {
+        if (!cancelled) setConsultFree(null);
+      }
+    }, 400);
+    return () => { cancelled = true; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showForm, editingId, formData.doctorConsultation, formData.doctorId, formData.phone, formData.appointmentDate, doctors]);
+
   // Doctor Consultation checkbox: doctor chuna to uski consultationFee ek service ki tarah auto-add (sirf new booking me)
   useEffect(() => {
     if (!showForm || editingId) return;
@@ -1281,199 +1350,200 @@ export default function Bookings() {
         return { ...prev, serviceItems: rest };
       }
 
-      const fee = Number(doc.consultationFee) || 0;
+      const isFree = !!(consultFree && consultFree.free && consultFree.doctorId === prev.doctorId);
+      const fee = isFree ? 0 : (Number(doc.consultationFee) || 0);
       const existing = (prev.serviceItems || []).find((s) => s.isDoctorConsultation);
-      if (existing && Number(existing.price) === fee && existing.doctorRefId === prev.doctorId) return prev;
+      if (existing && Number(existing.price) === fee && existing.doctorRefId === prev.doctorId && !!existing.isFreeConsult === isFree) return prev;
 
       return {
         ...prev,
         serviceItems: [
           {
             _id: "", serviceId: "", name: "Doctor Consultation", price: fee,
-            description: "", category: "clinic", custom: false,
-            isDoctorConsultation: true, doctorRefId: prev.doctorId,
+            description: isFree ? `Free revisit (valid till ${consultFree.validUntil})` : "", category: "clinic", custom: false,
+            isDoctorConsultation: true, doctorRefId: prev.doctorId, isFreeConsult: isFree,
           },
           ...rest,
         ],
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formData.doctorConsultation, formData.doctorId, doctors, showForm, editingId]);
+  }, [formData.doctorConsultation, formData.doctorId, doctors, showForm, editingId, consultFree]);
 
 
-const getPrescriptionUrl = (booking) => {
-  if (!booking) return "";
-  const url =
-    booking.prescriptionUrl ||
-    booking.prescriptionFileUrl ||
-    booking.prescription?.url ||
-    booking.prescriptionImage ||
-    "";
-  return url ? String(url) : "";
-};
-
-// ✅ Prescription file ka full URL: server root (…/api hata ke) + /uploads/... ; absolute URL ho to waisa hi
-const getPrescriptionFileSrc = (url) => {
-  if (!url) return "";
-  const u = String(url);
-  if (/^(https?:)?\/\//i.test(u) || u.startsWith("data:") || u.startsWith("blob:")) return u;
-  const root = String(API_BASE_URL || "").replace(/\/api\/?$/, "");
-  return `${root}${u.startsWith("/") ? "" : "/"}${u}`;
-};
-
-const openPrescriptionUploadModal = (bookingOrPatient) => {
-  if (!bookingOrPatient) return;
-
-  // ✅ FIX: Agar patient object mein prescriptionUrl nahi hai, toh main `bookings` state se dhoondho
-  const actualBooking = bookings.find(b => b._id === bookingOrPatient._id || b._id === bookingOrPatient.bookingId) || bookingOrPatient;
-
-  const existing = getPrescriptionUrl(actualBooking);
-  
-  setPrescriptionUploadBooking(actualBooking);
-  setPrescriptionFile(null);
-  setPrescriptionPreview(existing || "");
-  setPrescriptionRemarks(actualBooking.prescriptionRemarks || "");
-  setPrescriptionUploadMode(existing ? "view" : "upload");
-  setShowPrescriptionUploadModal(true);
-};
-
-
-// REPLACE existing handlePrescriptionFileChange with this:
-const handlePrescriptionFileChange = (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-
-  if (!file.type.startsWith("image/")) {
-    showToast("Please select an image file for scanning", "error");
-    return;
-  }
-  if (file.size > 10 * 1024 * 1024) {
-    showToast("File size must be less than 10MB", "error");
-    return;
-  }
-
-  setPrescriptionFile(file);
-  setScanApplied(false);
-  setScanEffectApplying(false);
-  setIsScanning(true); // Scanner modal open karo
-
-  // Image ko Base64 me convert karo
-  const reader = new FileReader();
-  reader.onloadend = () => {
-    const base64 = reader.result;
-    setScannedImageBase64(base64);
-
-    // 🆕 FIX: Canvas ka size set karna zaroori hai warna blank dikhega
-    setTimeout(() => {
-      const canvas = document.getElementById("scanCanvas");
-      if (canvas) {
-        const ctx = canvas.getContext("2d");
-        const img = new Image();
-        img.onload = () => {
-          // Canvas ko image ke barabar size do
-          canvas.width = img.width;
-          canvas.height = img.height;
-          ctx.drawImage(img, 0, 0);
-        };
-        img.src = base64;
-      }
-    }, 100); // Thoda delay taaki DOM render ho jaye
+  const getPrescriptionUrl = (booking) => {
+    if (!booking) return "";
+    const url =
+      booking.prescriptionUrl ||
+      booking.prescriptionFileUrl ||
+      booking.prescription?.url ||
+      booking.prescriptionImage ||
+      "";
+    return url ? String(url) : "";
   };
-  reader.readAsDataURL(file);
-};
 
-// REPLACE existing handleSavePrescription with this:
-const handleSavePrescription = async () => {
-  if (!prescriptionUploadBooking) return;
-  
-  if (!prescriptionFile && !scannedImageBase64) {
-    showToast("Please select a prescription file to upload", "error");
-    return;
-  }
+  // ✅ Prescription file ka full URL: server root (…/api hata ke) + /uploads/... ; absolute URL ho to waisa hi
+  const getPrescriptionFileSrc = (url) => {
+    if (!url) return "";
+    const u = String(url);
+    if (/^(https?:)?\/\//i.test(u) || u.startsWith("data:") || u.startsWith("blob:")) return u;
+    const root = String(API_BASE_URL || "").replace(/\/api\/?$/, "");
+    return `${root}${u.startsWith("/") ? "" : "/"}${u}`;
+  };
 
-  setUploadingPrescription(true);
-  try {
-    let fileToUpload = prescriptionFile;
+  const openPrescriptionUploadModal = (bookingOrPatient) => {
+    if (!bookingOrPatient) return;
 
-    // 🆕 LOGIC: Agar scannedImageBase64 hai (yani user ne scan kiya hai), toh usse PDF banao
-    if (scannedImageBase64) {
-      const pdf = new jsPDF();
-      
-      // Image properties nikalo
-      const imgProps = pdf.getImageProperties(scannedImageBase64);
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
-      
-      // PDF me image add karo
-      pdf.addImage(scannedImageBase64, "JPEG", 0, 0, pdfWidth, pdfHeight);
-      
-      // PDF Blob banao
-      const pdfBlob = pdf.output("blob");
-      
-      // File object create karo backend ke liye
-      fileToUpload = new File([pdfBlob], `prescription_scanned_${prescriptionUploadBooking._id}.pdf`, {
-        type: "application/pdf",
-      });
+    // ✅ FIX: Agar patient object mein prescriptionUrl nahi hai, toh main `bookings` state se dhoondho
+    const actualBooking = bookings.find(b => b._id === bookingOrPatient._id || b._id === bookingOrPatient.bookingId) || bookingOrPatient;
+
+    const existing = getPrescriptionUrl(actualBooking);
+
+    setPrescriptionUploadBooking(actualBooking);
+    setPrescriptionFile(null);
+    setPrescriptionPreview(existing || "");
+    setPrescriptionRemarks(actualBooking.prescriptionRemarks || "");
+    setPrescriptionUploadMode(existing ? "view" : "upload");
+    setShowPrescriptionUploadModal(true);
+  };
+
+
+  // REPLACE existing handlePrescriptionFileChange with this:
+  const handlePrescriptionFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      showToast("Please select an image file for scanning", "error");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showToast("File size must be less than 10MB", "error");
+      return;
     }
 
-    const booking = prescriptionUploadBooking;
-    const formData = new FormData();
-    formData.append("prescription", fileToUpload);
-    formData.append("prescriptionRemarks", prescriptionRemarks || "");
-    formData.append("bookingId", booking._id);
+    setPrescriptionFile(file);
+    setScanApplied(false);
+    setScanEffectApplying(false);
+    setIsScanning(true); // Scanner modal open karo
 
-    const res = await axios.post(
-      `${API_BASE_URL}/appointment-slots/upload-prescription/${booking._id}`,
-      formData,
-      { headers: { "Content-Type": "multipart/form-data" } }
-    );
+    // Image ko Base64 me convert karo
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64 = reader.result;
+      setScannedImageBase64(base64);
 
-    if (res?.data?.success) {
-      showToast("✅ Prescription Scanned & Uploaded as PDF!", "success");
-      
-      const newUrl = res.data.url || res.data.data?.prescriptionUrl || "";
-      const newUploadedAt = res.data.data?.prescriptionUploadedAt || new Date().toISOString();
+      // 🆕 FIX: Canvas ka size set karna zaroori hai warna blank dikhega
+      setTimeout(() => {
+        const canvas = document.getElementById("scanCanvas");
+        if (canvas) {
+          const ctx = canvas.getContext("2d");
+          const img = new Image();
+          img.onload = () => {
+            // Canvas ko image ke barabar size do
+            canvas.width = img.width;
+            canvas.height = img.height;
+            ctx.drawImage(img, 0, 0);
+          };
+          img.src = base64;
+        }
+      }, 100); // Thoda delay taaki DOM render ho jaye
+    };
+    reader.readAsDataURL(file);
+  };
 
-      setPrescriptionUploadBooking((prev) => ({
-        ...prev,
-        prescriptionUrl: newUrl,
-        prescriptionUploadedAt: newUploadedAt,
-        prescriptionRemarks: prescriptionRemarks || "",
-      }));
-      setPrescriptionPreview(newUrl);
-      setPrescriptionUploadMode("view");
-      
-      // Reset states
-      setPrescriptionFile(null);
-      setScannedImageBase64(null); 
-      setScanApplied(false);
-      setIsScanning(false);
+  // REPLACE existing handleSavePrescription with this:
+  const handleSavePrescription = async () => {
+    if (!prescriptionUploadBooking) return;
 
-      setBookings((prevBookings) =>
-        prevBookings.map((b) =>
-          b._id === booking._id
-            ? {
+    if (!prescriptionFile && !scannedImageBase64) {
+      showToast("Please select a prescription file to upload", "error");
+      return;
+    }
+
+    setUploadingPrescription(true);
+    try {
+      let fileToUpload = prescriptionFile;
+
+      // 🆕 LOGIC: Agar scannedImageBase64 hai (yani user ne scan kiya hai), toh usse PDF banao
+      if (scannedImageBase64) {
+        const pdf = new jsPDF();
+
+        // Image properties nikalo
+        const imgProps = pdf.getImageProperties(scannedImageBase64);
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+
+        // PDF me image add karo
+        pdf.addImage(scannedImageBase64, "JPEG", 0, 0, pdfWidth, pdfHeight);
+
+        // PDF Blob banao
+        const pdfBlob = pdf.output("blob");
+
+        // File object create karo backend ke liye
+        fileToUpload = new File([pdfBlob], `prescription_scanned_${prescriptionUploadBooking._id}.pdf`, {
+          type: "application/pdf",
+        });
+      }
+
+      const booking = prescriptionUploadBooking;
+      const formData = new FormData();
+      formData.append("prescription", fileToUpload);
+      formData.append("prescriptionRemarks", prescriptionRemarks || "");
+      formData.append("bookingId", booking._id);
+
+      const res = await axios.post(
+        `${API_BASE_URL}/appointment-slots/upload-prescription/${booking._id}`,
+        formData,
+        { headers: { "Content-Type": "multipart/form-data" } }
+      );
+
+      if (res?.data?.success) {
+        showToast("✅ Prescription Scanned & Uploaded as PDF!", "success");
+
+        const newUrl = res.data.url || res.data.data?.prescriptionUrl || "";
+        const newUploadedAt = res.data.data?.prescriptionUploadedAt || new Date().toISOString();
+
+        setPrescriptionUploadBooking((prev) => ({
+          ...prev,
+          prescriptionUrl: newUrl,
+          prescriptionUploadedAt: newUploadedAt,
+          prescriptionRemarks: prescriptionRemarks || "",
+        }));
+        setPrescriptionPreview(newUrl);
+        setPrescriptionUploadMode("view");
+
+        // Reset states
+        setPrescriptionFile(null);
+        setScannedImageBase64(null);
+        setScanApplied(false);
+        setIsScanning(false);
+
+        setBookings((prevBookings) =>
+          prevBookings.map((b) =>
+            b._id === booking._id
+              ? {
                 ...b,
                 prescriptionUrl: newUrl,
                 prescriptionUploadedAt: newUploadedAt,
                 prescriptionRemarks: prescriptionRemarks || "",
               }
-            : b
-        )
-      );
+              : b
+          )
+        );
 
-      await fetchBookings();
-      if (typeof refreshPatientBookings === "function") refreshPatientBookings();
-    } else {
-      showToast(res.data?.message || "Failed to upload prescription", "error");
+        await fetchBookings();
+        if (typeof refreshPatientBookings === "function") refreshPatientBookings();
+      } else {
+        showToast(res.data?.message || "Failed to upload prescription", "error");
+      }
+    } catch (err) {
+      console.error("Prescription upload error:", err);
+      showToast(err.response?.data?.message || "Failed to upload prescription", "error");
+    } finally {
+      setUploadingPrescription(false);
     }
-  } catch (err) {
-    console.error("Prescription upload error:", err);
-    showToast(err.response?.data?.message || "Failed to upload prescription", "error");
-  } finally {
-    setUploadingPrescription(false);
-  }
-};
+  };
 
 
   const goToStep = (n) => {
@@ -1517,7 +1587,36 @@ const handleSavePrescription = async () => {
   const [activeCardFilter, setActiveCardFilter] = useState("all");
   const [activeFilter, setActiveFilter] = useState("all");
 
-  const [showRevenueBreakdown, setShowRevenueBreakdown] = useState(false);
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+  // ✅ Table scroll box ki height: screen ke neeche tak (footer + horizontal scrollbar hamesha screen me dikhe)
+  const tableScrollRef = useRef(null);
+  const [tableMaxH, setTableMaxH] = useState(null);
+  useEffect(() => {
+    let raf = 0;
+    const calc = () => {
+      raf = 0;
+      const el = tableScrollRef.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top;
+      const FOOTER_SPACE = 84; // pagination footer + card padding
+      const h = Math.max(240, Math.floor(window.innerHeight - Math.max(top, 56) - FOOTER_SPACE));
+      setTableMaxH((prev) => (prev === h ? prev : h));
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(calc); };
+    calc();
+    window.addEventListener("scroll", schedule, true);
+    window.addEventListener("resize", schedule);
+    let ro = null;
+    if (typeof ResizeObserver !== "undefined") { ro = new ResizeObserver(schedule); ro.observe(document.body); }
+    const t1 = setTimeout(calc, 300);
+    return () => {
+      window.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("resize", schedule);
+      if (ro) ro.disconnect();
+      clearTimeout(t1);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [showMoreFilters]);
 
   const [showRegDatePopup, setShowRegDatePopup] = useState(false);
   const [showApptDatePopup, setShowApptDatePopup] = useState(false);
@@ -1816,6 +1915,7 @@ const handleSavePrescription = async () => {
         paymentMode: s.paymentMode === "N/A" ? "" : (s.paymentMode || ""),
         paymentStatus: s.paymentStatus || (isPaid ? "Paid" : "Due"),
         transactionId: s.transactionId || "",
+        payments: s.payments || [],
         _wasPaid: isPaid,
       };
     }));
@@ -2074,6 +2174,7 @@ const handleSavePrescription = async () => {
         paymentMode: s.paymentMode === "N/A" ? "" : (s.paymentMode || ""),
         paymentStatus: s.paymentStatus || (isPaid ? "Paid" : "Due"),
         transactionId: s.transactionId || "",
+        payments: s.payments || [],
         _wasPaid: isPaid,
       };
     }));
@@ -2081,27 +2182,27 @@ const handleSavePrescription = async () => {
     setLabItemPrice("");
     setShowLabItemsModal(true);
   };
-  const handleAddLabItem = () => {
-    const price = labItemPrice.trim();
+  const handleAddLabItem = (isHome = false, overridePrice) => {
+    const price = String(overridePrice !== undefined ? overridePrice : labItemPrice).trim();
     if (!price) { showToast("Please enter lab amount", "error"); return; }
     if (Number(price) < 0) { showToast("Invalid amount", "error"); return; }
 
     const p = Number(price) || 0;
     setLabItemsList((prev) => [...prev, {
       serviceId: "",
-      name: `Lab Test ${prev.length + 1}`,
+      name: isHome === true ? "Home Collection" : `Lab Test ${prev.length + 1}`,
       price: p,
       discount: 0,
       discountType: "₹", // 👈 NAYA FIELD
-      paidAmount: 0,
-      dueAmount: p, // ✅ Add karte hi Due = Price
+      paidAmount: p, // ✅ Payment auto-fill (edit/clear kar sakte ho)
+      dueAmount: 0,
       description: "",
       paymentMode: "",
       paymentStatus: "Due",
       transactionId: "",
       _wasPaid: false,
     }]);
-    setLabItemPrice("");
+    if (overridePrice === undefined) setLabItemPrice("");
   };
 
   const handleRemoveLabItem = (index) => {
@@ -2338,6 +2439,7 @@ const handleSavePrescription = async () => {
         paymentMode: s.paymentMode === "N/A" ? "" : (s.paymentMode || ""),
         paymentStatus: s.paymentStatus || (isPaid ? "Paid" : "Due"),
         transactionId: s.transactionId || "",
+        payments: s.payments || [],
         _wasPaid: isPaid,
       };
     }));
@@ -2356,8 +2458,8 @@ const handleSavePrescription = async () => {
       name: `Medicine ${prev.length + 1}`,
       price: p,
       discount: 0,
-      paidAmount: 0,
-      dueAmount: p, // ✅ Add karte hi Due = Price
+      paidAmount: p, // ✅ Payment auto-fill (edit/clear kar sakte ho)
+      dueAmount: 0,
       description: "",
       paymentMode: "",
       paymentStatus: "Due",
@@ -2579,8 +2681,8 @@ const handleSavePrescription = async () => {
       bloodGroup: b.patientBloodGroup || "",
       medicalHistory: b.patientMedicalHistory || "",
       prescriptionUrl: b.prescriptionUrl || b.prescriptionFileUrl || "",
-    prescriptionRemarks: b.prescriptionRemarks || "",
-    prescriptionUploadedAt: b.prescriptionUploadedAt || null,
+      prescriptionRemarks: b.prescriptionRemarks || "",
+      prescriptionUploadedAt: b.prescriptionUploadedAt || null,
       allergies: b.patientAllergies || "",
       medications: b.patientMedications || "",
       reason: b.purpose || "",
@@ -2832,6 +2934,7 @@ const handleSavePrescription = async () => {
         discountType: s.discountType || "₹",
         paidAmount: Number(s.paidAmount) || 0,
         transactionId: s.transactionId || "",
+        payments: s.payments || [],
         description: s.description || "",
         category: s.category || s.serviceCategory || s.type || "",
         paymentStatus: fallback,
@@ -2850,6 +2953,7 @@ const handleSavePrescription = async () => {
         paidAmount: Number(item.paidAmount) || 0,
         dueAmount: Number(item.dueAmount) || 0,
         transactionId: item.transactionId || "",
+        payments: item.payments || [],
         description: item.description || "",
         category: "lab",
         paymentMode: item.paymentMode || "",
@@ -2868,6 +2972,7 @@ const handleSavePrescription = async () => {
         paidAmount: Number(item.paidAmount) || 0,
         dueAmount: Number(item.dueAmount) || 0,
         transactionId: item.transactionId || "",
+        payments: item.payments || [],
         description: item.description || "",
         category: "pharmacy",
         paymentMode: item.paymentMode || "",
@@ -3001,7 +3106,8 @@ const handleSavePrescription = async () => {
       !selectedMonth;
 
     // "All" hone par koi date restriction nahi
-    if (!isAllTime && !apptFromDate && !apptToDate && timeFilter && timeFilter !== "All") {
+    // ✅ Reg Date range select ho to Today/Yesterday jaisa auto appt-filter nahi lagega (warna dono AND ho jate the)
+    if (!isAllTime && !apptFromDate && !apptToDate && !fromDate && !toDate && timeFilter && timeFilter !== "All") {
       if (timeFilter === "today") {
         computedFrom = toYMD(today); computedTo = toYMD(today);
       } else if (timeFilter === "yesterday") {
@@ -3310,6 +3416,10 @@ const handleSavePrescription = async () => {
         }
       }
       const latest = matches[0];
+      // ✅ pichhli booking jisme Doctor Consultation tha -> uska doctor (lab me Referred By auto-fill ke liye)
+      const consultBooking = matches.find((b) =>
+        b.doctorName && getBookingServices(b).some((s) => /doctor\s*consultation/i.test(String(s?.name || "")))
+      );
       if (latest) {
         const rawPS = latest.paymentStatus || "Due";
         const normalizedPS = rawPS === "Pending" ? "Due" : rawPS;
@@ -3333,6 +3443,7 @@ const handleSavePrescription = async () => {
           referralCommission: latest.referralCommission || "",
           referralCommissionType: latest.referralCommissionType || "",
           lastDoctorName: latest.doctorName || "",
+          lastConsultDoctor: consultBooking?.doctorName || "",
           lastAppointmentDate: latest.appointmentDate || latest.date || "",
           lastStartTime: latest.startTime || "",
           lastEndTime: latest.endTime || "",
@@ -3487,6 +3598,24 @@ const handleSavePrescription = async () => {
     }));
   };
 
+  // ✅ Lab-only booking: patient ne pehle Doctor Consultation liya hai to Referred By me wahi doctor auto-select
+  useEffect(() => {
+    if (!showForm || editingId || catMode !== "lab" || !existingPatient?.lastConsultDoctor) return;
+    setFormData((p) => {
+      if (p.referralDoctorId || p.referredByCustomer || p.referralCustomerId) return p;
+      const cur = (p.referredByDoctor || "").trim();
+      if (cur && cur.toLowerCase() !== "self") return p;
+      const dc = findDoctorContactByName(existingPatient.lastConsultDoctor);
+      return {
+        ...p,
+        referredByDoctor: dc?.doctorName || existingPatient.lastConsultDoctor,
+        referralDoctorId: dc?._id || "",
+        removeReferral: false,
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catMode, existingPatient, showForm, editingId, referralContacts]);
+
   // ✅ Edit mode: referral poora clear (Update dabane par DB se bhi clean)
   const handleRemoveReferral = () => {
     setFormData((p) => ({
@@ -3501,7 +3630,7 @@ const handleSavePrescription = async () => {
   };
 
   const handleAddCustomerReferral = () => handleRoleBasedNavigate("/referral-management");
-  const handleAddDoctorReferral = () => handleRoleBasedNavigate("/referral-management");
+  const handleAddDoctorReferral = () => handleRoleBasedNavigate("/referral-management?tab=doctor"); // ✅ Doctor tab direct khule
 
   const handleAddServiceItem = (service) => {
     if (!service) return;
@@ -3586,8 +3715,27 @@ const handleSavePrescription = async () => {
         return { ...prev, [name]: value, partialAmount: paid };
       });
     }
+    else if (name === "appointmentDate") setFormData((prev) => ({ ...prev, appointmentDate: value, _apptTouched: true })); // ✅ user ne khud appt date chuni
     else setFormData((prev) => ({ ...prev, [name]: value }));
   };
+
+  // ✅ Clinic / Doctor Consultation: "Enter Amount" payable ke barabar auto-fill (jab tak user khud edit na kare)
+  const partialTouchedRef = useRef(false);
+  useEffect(() => { if (showForm) partialTouchedRef.current = false; }, [showForm]);
+  useEffect(() => {
+    if (!showForm || editingId || catMode || !(clinicMode || formData.doctorConsultation)) return;
+    if (partialTouchedRef.current) return;
+    const finAuto = computeFinancials(formData.serviceItems, {
+      labTotal: 0, medicineTotal: 0,
+      referralCommission: formData.referralCommission,
+      discount: formData.discount, discountType: formData.discountType,
+      partialAmount: 0,
+      offerAmount: appliedOffer?.offerAmount || 0,
+    });
+    const v = finAuto.finalPayable > 0 ? String(r2(finAuto.finalPayable)) : "";
+    setFormData((p) => (String(p.partialAmount) === v ? p : { ...p, partialAmount: v }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData.serviceItems, formData.discount, formData.discountType, formData.referralCommission, appliedOffer, clinicMode, formData.doctorConsultation, showForm, editingId, catMode]);
 
   const handleSlotSelect = (slotId) => setFormData((prev) => ({ ...prev, slotId }));
 
@@ -3749,30 +3897,45 @@ const handleSavePrescription = async () => {
   };
 
   const handleStatusSelect = async (booking, status, e) => {
-    if (e) { e.stopPropagation(); e.preventDefault(); }
-    if (statusUpdating || status === booking.status) {
+  if (e) { e.stopPropagation(); e.preventDefault(); }
+  if (statusUpdating || status === booking.status) {
+    setShowStatusModal(false);
+    setStatusModalBooking(null);
+    return;
+  }
+  setStatusUpdating(true);
+  try {
+    // ✅ Alag API: sirf booking status (walkin/show par isOP=true + bookingType backend set karta hai)
+    const res = await fetch(
+      `http://localhost:5001/api/appointment-slots/booking-status/${booking._id}`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      }
+    );
+
+    const data = await res.json().catch(() => ({}));
+
+    if (res.ok && data?.success) {
+      const label =
+        BOOKING_STATUS_CHANGE_OPTIONS.find((o) => o.value === status)?.label ||
+        status;
+      showToast(`Status updated to ${label}!`, 'success');
       setShowStatusModal(false);
       setStatusModalBooking(null);
-      return;
+      await fetchBookings();
+      refreshPatientBookings();
+    } else {
+      showToast(data?.message || 'Failed to update status', 'error');
     }
-    setStatusUpdating(true);
-    try {
-      const res = await api.put(`/appointment-slots/${booking._id}`, { status });
-      if (res?.data?.success) {
-        showToast(`Status updated to ${status}!`, "success");
-        setShowStatusModal(false);
-        setStatusModalBooking(null);
-        await fetchBookings();
-        refreshPatientBookings();
-      } else {
-        showToast(res.data.message || "Failed to update status", "error");
-      }
-    } catch (error) {
-      showToast(error.response?.data?.message || "Failed to update status", "error");
-    } finally {
-      setStatusUpdating(false);
-    }
-  };
+  } catch (error) {
+    console.error('Status update error:', error);
+    showToast(error.message || 'Failed to update status', 'error');
+  } finally {
+    setStatusUpdating(false);
+  }
+};
 
   const handlePaymentDropdownToggle = (bookingId, e) => {
     e.stopPropagation();
@@ -4072,12 +4235,13 @@ const handleSavePrescription = async () => {
         labTotal: 0, medicineTotal: 0,
         referralCommission: formData.referralCommission,
         discount: formData.discount, discountType: formData.discountType,
-        partialAmount: formData.partialAmount,
+        // ✅ Payment Mode select nahi hua => paid nahi maana jayega (Due, mode "")
+        partialAmount: formData.paymentType ? formData.partialAmount : 0,
         offerAmount: appliedOffer?.offerAmount || 0,
       });
 
       // ✅ Har service ke saath paymentMode + paymentStatus (backend schema: services[].paymentMode / paymentStatus)
-      const itemModeDisplay = modeToDisplay(formData.paymentType || "cash");
+      const itemModeDisplay = formData.paymentType ? modeToDisplay(formData.paymentType) : "";
       let remainingPaid = fin.amountPaid;
 
       // ✅ Form ka booking-level discount (₹ / %) har service ke apne discount me baant do,
@@ -4171,9 +4335,19 @@ const handleSavePrescription = async () => {
         slotId: formData.slotId,
         offerApplied: formData.offerApplied || null,
         transactionId: formData.transactionId || "",
+        // ✅ Doctor ki validity (e.g. "3 days") booking me store hogi
+        validity: String(doctors.find((d) => (d._id || d.id) === formData.doctorId)?.validity || ""),
 
         // ✅ 2. Naya field yahan add karein
         addedBy: { name: userName, empId: userEmpId },
+
+        // ✅ Registration date/time: createdAt + bookedAt (appointmentDate alag rehti hai)
+        ...(formData.regDateTime && !isNaN(new Date(formData.regDateTime).getTime())
+          ? (() => {
+            const iso = new Date(formData.regDateTime).toISOString();
+            return { createdAt: iso, bookedAt: iso, registrationDate: iso };
+          })()
+          : {}),
       };
 
       const slotRes = await api.post(`/appointment-slots/book`, bookingPayload);
@@ -4336,10 +4510,10 @@ const handleSavePrescription = async () => {
             <div class="fld" style="top:138px;left:320px;">${b.patientGender || "N/A"}</div>
             <div class="fld" style="top:138px;right:100px;">${b.patientPhone || "N/A"}</div>
             <div class="fld" style="top:168px;left:90px;max-width:320px;">${b.purpose || "N/A"}</div>
-            <div class="fld" style="top:200px;left:90px;">${b.vitalsTemp || ""}</div>
-            <div class="fld" style="top:200px;left:300px;">${b.vitalsBp || ""}</div>
-            <div class="fld" style="top:200px;left:500px;">${b.vitalsPr || ""}</div>
-            <div class="fld" style="top:200px;right:80px;">${b.vitalsWeight || ""}</div>
+<div class="fld" style="top:200px;left:90px;">${b.vitalsTemp ? b.vitalsTemp + " °F" : ""}</div>
+<div class="fld" style="top:200px;left:300px;">${b.vitalsBp ? b.vitalsBp + " mmHg" : ""}</div>
+<div class="fld" style="top:200px;left:500px;">${b.vitalsPr ? b.vitalsPr + " bpm" : ""}</div>
+<div class="fld" style="top:200px;right:80px;">${b.vitalsWeight ? b.vitalsWeight + " Kg" : ""}</div>
             ${b.vitalsGlucose ? `<div class="fld" style="top:240px;right:40px;white-space:nowrap;font-size:16px;font-weight:800;color:#1d4ed8;-webkit-print-color-adjust:exact;print-color-adjust:exact;">Glucose: ${b.vitalsGlucose}mg/dl</div>` : ""}
           </div>
         </div>
@@ -4349,6 +4523,29 @@ const handleSavePrescription = async () => {
     `);
     win.document.close();
     win.focus();
+  };
+
+  const handlePrintInvoice = async () => {
+    const iframe = document.getElementById("invoice-pdf-iframe");
+    try {
+      if (iframe && iframe.contentWindow) { iframe.contentWindow.focus(); iframe.contentWindow.print(); return; }
+    } catch (err) { /* cross-origin PDF — blob se print karenge */ }
+    try {
+      const res = await fetch(invoiceModalUrl);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const tmp = document.createElement("iframe");
+      tmp.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+      tmp.src = blobUrl;
+      tmp.onload = () => {
+        try { tmp.contentWindow.focus(); tmp.contentWindow.print(); }
+        catch (e) { window.open(blobUrl, "_blank"); }
+        setTimeout(() => { try { document.body.removeChild(tmp); URL.revokeObjectURL(blobUrl); } catch (e) { } }, 60000);
+      };
+      document.body.appendChild(tmp);
+    } catch (err) {
+      window.open(invoiceModalUrl, "_blank");
+    }
   };
 
   const getMatchingBooking = (patient) => {
@@ -5213,7 +5410,7 @@ const handleSavePrescription = async () => {
         if (b.isActive !== false) active++; else inactive++;
         rev += getClinicOnlyPaidInfo(b).paid;
       });
-      return { total: bookings.length, active, inactive, paid, partial, due, pending: 0, totalRevenue: rev };
+      return { total: bookings.length, active, inactive, paid, partial, due, pending: 0, totalRevenue: rev, split: null };
     }
     if (backendStats) {
       return {
@@ -5225,11 +5422,25 @@ const handleSavePrescription = async () => {
         due: backendStats.due || 0,
         pending: 0,
         totalRevenue: backendStats.totalRevenue || 0,
+        split: backendStats.categorySplit || null, // ✅ NEW: clinic/lab/pharmacy wise counts
       };
     }
-    return { total: 0, active: 0, inactive: 0, paid: 0, partial: 0, due: 0, pending: 0, totalRevenue: 0 };
+    return { total: 0, active: 0, inactive: 0, paid: 0, partial: 0, due: 0, pending: 0, totalRevenue: 0, split: null };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backendStats, bookings, isDoctorUser]);
+
+  // ✅ NEW: stat cards ke neeche "Clinic / Lab / Pharmacy" kitne (kis source se aaye)
+  const renderSplit = (key) => {
+    const sp = stats.split?.[key];
+    if (!sp) return null;
+    return (
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0 text-[10px] font-bold leading-tight mt-0.5 op-bold">
+        <span className="text-blue-700 whitespace-nowrap">Clinic: {sp.clinic || 0}</span>
+        {!isDoctorUser && <span className="text-purple-700 whitespace-nowrap">Lab: {sp.lab || 0}</span>}
+        {!isDoctorUser && <span className="text-green-700 whitespace-nowrap">Pharmacy: {sp.pharmacy || 0}</span>}
+      </div>
+    );
+  };
 
   const categoryRevenue = useMemo(() => {
     const empty = () => ({ total: 0, cash: 0, online: 0, card: 0, Credit: 0, due: 0, footFall: 0 });
@@ -5269,9 +5480,9 @@ const handleSavePrescription = async () => {
           if (hasPerItemMode && clinicItems.length > 0) {
             clinicItems.forEach((item) => {
               const isPaid = (item.paymentStatus || "").toLowerCase() === "paid";
-              if (!isPaid) return;
-              const amt = svcNetPrice(item);
-              addToRevenueBucket(result.clinic, item.paymentMode, amt);
+              if (!isPaid && !item.payments?.length) return;
+              const amt = isPaid ? svcNetPrice(item) : Math.min(Number(item.paidAmount) || 0, svcNetPrice(item));
+              addItemRevenue(result.clinic, item, amt, fallbackMode);
               clinicPaidDistributed += amt;
             });
           }
@@ -5307,9 +5518,7 @@ const handleSavePrescription = async () => {
             const fallbackLab = (booking.paymentType || "cash").toLowerCase();
 
             if (paidAmt > 0) {
-              const m = normalizePaymentMode(item.paymentMode);
-              if (m) addToRevenueBucket(result.lab, item.paymentMode, paidAmt);
-              else addToRevenueBucket(result.lab, fallbackLab, paidAmt);
+              addItemRevenue(result.lab, item, paidAmt, fallbackLab);
             }
 
             if (itemDue > 0) {
@@ -5363,9 +5572,7 @@ const handleSavePrescription = async () => {
             const fallbackPh = (booking.paymentType || "cash").toLowerCase();
 
             if (paidAmt > 0) {
-              const m = normalizePaymentMode(item.paymentMode);
-              if (m) addToRevenueBucket(result.pharmacy, item.paymentMode, paidAmt);
-              else addToRevenueBucket(result.pharmacy, fallbackPh, paidAmt);
+              addItemRevenue(result.pharmacy, item, paidAmt, fallbackPh);
             }
 
             if (itemDue > 0) {
@@ -5412,6 +5619,16 @@ const handleSavePrescription = async () => {
       grandFootFall: result.clinic.footFall + result.lab.footFall + result.pharmacy.footFall,
     };
   }, [bookings, categoryRevenueServer, isDoctorUser]);
+
+  // ✅ NEW: Total Collected cards ke liye Cash / Online / Due (doctor login = sirf clinic)
+  const collectedSplit = useMemo(() => {
+    const cats = isDoctorUser ? ["clinic"] : ["clinic", "lab", "pharmacy"];
+    const sum = (k) => cats.reduce((t, c) => t + (Number(categoryRevenue?.[c]?.[k]) || 0), 0);
+    return { cash: sum("cash"), online: sum("online"), due: sum("due") };
+  }, [categoryRevenue, isDoctorUser]);
+
+  // ✅ NEW: Total Collected me "Disc" — backend stats.totalDiscount (filtered bookings ka total discount, nahi ho to 0)
+  const totalDiscountAmt = Number(backendStats?.totalDiscount) || 0;
 
   const formatTime = (dateStr) => !dateStr ? "" : new Date(dateStr).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
 
@@ -5533,8 +5750,50 @@ const handleSavePrescription = async () => {
   const fmt = (n) => `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
 
   return (
-    <div className="emp-dash">
-      <main className="p-2 sm:p-4 lg:p-6 space-y-4">
+    <div className="emp-dash op-font">
+      {/* ✅ Lab page jaisa SAME font poore OP page par: Segoe UI, 12px, weight 400, color rgb(50,49,48); table header 14px/600 */}
+      <style>{`
+        /* ✅ Filters ek hi row me rahen: screen/zoom bada hone par sab chhote hokar adjust hon */
+        .op-fit-row.op-fit-row { flex-wrap: nowrap !important; min-width: 0; }
+        .op-fit-row.op-fit-row > *, .op-fit-row.op-fit-row > * > .relative, .op-fit-row.op-fit-row > div > * { min-width: 0; flex-shrink: 1 !important; }
+        .op-fit-row.op-fit-row select,
+        .op-fit-row.op-fit-row button:not([data-attr] *),
+        .op-fit-row.op-fit-row input[type="text"] {
+          font-size: clamp(8px, 0.72vw, 12px) !important;
+          min-width: 0; max-width: 100%;
+          padding-left: clamp(3px, 0.45vw, 10px) !important;
+          padding-right: clamp(3px, 0.45vw, 10px) !important;
+          text-overflow: ellipsis; white-space: nowrap;
+        }
+        .op-fit-row.op-fit-row select { max-width: clamp(60px, 9vw, 140px) !important; }
+        .op-fit-row.op-fit-row input[type="text"] { width: clamp(70px, 9vw, 140px) !important; padding-left: clamp(22px, 2vw, 32px) !important; }
+        .op-fit-row.op-fit-row input[type="text"]:focus { width: clamp(90px, 13vw, 220px) !important; }
+        .op-fit-row.op-fit-row .op-fit-month { width: clamp(56px, 6vw, 100px) !important; font-size: clamp(8px, 0.72vw, 12px) !important; }
+        .op-fit-row.op-fit-row .op-fit-month * { font-size: clamp(8px, 0.72vw, 12px) !important; }
+        .op-font, .op-font *:not(svg):not(svg *) {
+          font-family: "Segoe UI WestEuropean", "Segoe UI", Quicksand, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", sans-serif !important;
+          -webkit-font-smoothing: antialiased !important;
+          font-size: var(--op-fs, 14px) !important;
+          font-weight: 400 !important;
+          letter-spacing: normal !important;
+        }
+        .op-font .op-bold, .op-font .op-bold * { font-weight: 700 !important; }
+        .op-font .op-semi, .op-font .op-semi * { font-weight: 600 !important; }
+        .op-font .op-latest-table tbody td, .op-font .op-latest-table tbody td *:not(svg):not(svg *) { font-size: var(--op-lt-fs, 16px) !important; }
+        .op-font .op-rev-head, .op-font .op-rev-head *:not(svg):not(svg *) { font-size: 17px !important; }
+        .op-font .op-rev-foot, .op-font .op-rev-foot *:not(svg):not(svg *) { font-size: 16px !important; }
+        .op-font .op-compact-table th:first-child, .op-font .op-compact-table td:first-child { padding-left: 30px !important; text-align: left !important; }
+        .op-font .op-rev-head > span:not(svg):not(svg *) { font-size: 24px !important; }
+        .op-font { color: rgb(50, 49, 48); --op-fs: 14px; /* ← poore page ka font size yahin se badlo */ }
+        .op-font .op-compact-table td { color: rgb(50, 49, 48); word-break: break-word; }
+        .op-font .op-compact-table thead th, .op-font .op-compact-table thead th * {
+          font-size: var(--op-fs, 14px) !important;
+          font-weight: 600 !important;
+          text-transform: none !important;
+          color: rgb(50, 49, 48) !important;
+        }
+      `}</style>
+      <main className="p-2 sm:p-4 lg:p-6">
         {toast && (
           <div className={`fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[999999] flex flex-col items-center justify-center gap-2 px-6 py-5 rounded-2xl shadow-2xl text-white transition-all duration-300 animate-in fade-in zoom-in ${toast.type === "error" ? "bg-red-600" : toast.type === "info" ? "bg-cyan-600" : "bg-emerald-600"}`}>
             {toast.type === "error" ? <FiXCircle className="w-8 h-8 mb-1" /> : <FiCheckCircle className="w-8 h-8 mb-1" />}
@@ -5587,11 +5846,10 @@ const handleSavePrescription = async () => {
         )}
 
         {/* ROW 1 */}
-        <div className="hidden lg:flex items-center justify-between gap-3 mb-3 relative z-[60]">
+        <div className="op-fit-row hidden lg:flex flex-nowrap items-center justify-between gap-x-2 mb-3 relative z-[60]">
           <div className="flex items-center flex-shrink-0">
-            <h1 className="emp-dash__greeting text-lg sm:text-xl font-bold whitespace-nowrap">Online <span>Appointments</span></h1>
           </div>
-          <div className="flex items-center justify-center gap-2 min-w-0 flex-1 overflow-x-auto">
+          <div className="flex flex-nowrap items-center justify-start gap-1.5 min-w-0 flex-1">
             <div className="relative flex-shrink-0">
               {/* Icon position thoda adjust kiya hai capsule ke hisaab se */}
               <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-[11px]" />
@@ -5620,29 +5878,57 @@ const handleSavePrescription = async () => {
               />
             </div>
             <div className="flex items-center gap-0.5 bg-gray-100 p-1 rounded-lg border border-gray-200 flex-shrink-0">
-              {TIME_FILTER_OPTIONS.map((opt) => {
-                // ✅ ADMIN KO ALL DIKHEGA, BAAKI KO SIRF YE 5 DIKHEGA
-                if (!isAdmin) {
-                  if (["All", "lastMonth", "thisYear"].includes(opt.value)) {
-                    return null;
-                  }
-                }
-                return (
-                  <button key={opt.value} onClick={() => handleTimeFilterChange(opt.value)} className={`px-2.5 py-1.5 text-[11px] font-bold rounded-md transition-all whitespace-nowrap ${timeFilter === opt.value ? "bg-blue-600 text-white shadow-sm" : "text-gray-600 hover:bg-white hover:text-gray-900"}`} title={opt.label}>{opt.label}</button>
-                );
-              })}
+              {(isAdmin ? TIME_FILTER_OPTIONS : TIME_FILTER_OPTIONS.filter(o => !["lastMonth", "thisYear", "All"].includes(o.value))).map((opt) => (
+                <button key={opt.value} onClick={() => handleTimeFilterChange(opt.value)} className={`px-2.5 py-1.5 text-[11px] font-bold rounded-md transition-all whitespace-nowrap ${timeFilter === opt.value ? "bg-blue-600 text-white shadow-sm" : "text-gray-600 hover:bg-white hover:text-gray-900"}`} title={opt.label}>{opt.label}</button>
+              ))}
             </div>
+            <div className="relative flex-shrink-0">
+              <button data-btn="reg" onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const popupWidth = 340;
+                const left = Math.min(rect.left, window.innerWidth - popupWidth - 20);
+                setRegPopupPos({ top: rect.bottom + 6, left });
+                setShowRegDatePopup(!showRegDatePopup);
+                setShowApptDatePopup(false);
+              }} className={`flex items-center gap-1.5 h-9 px-2.5 text-xs font-semibold rounded-lg border transition-all whitespace-nowrap ${(fromDate || toDate) ? "border-blue-500 text-blue-700 bg-blue-50 ring-2 ring-blue-500/10" : "border-gray-300 text-gray-700 bg-white hover:bg-gray-50"}`}>
+                <FaCalendarAlt className="w-3 h-3" />
+                <span>
+                  {!fromDate && !toDate ? "Reg Date" : fromDate && toDate ? `${fromDate.slice(8, 10)}/${fromDate.slice(5, 7)} – ${toDate.slice(8, 10)}/${toDate.slice(5, 7)}` : fromDate ? `From ${fromDate.slice(8, 10)}/${fromDate.slice(5, 7)}` : `To ${toDate.slice(8, 10)}/${toDate.slice(5, 7)}`}
+                </span>
+                {(fromDate || toDate) && (<span onClick={(e) => { e.stopPropagation(); setFromDate(""); setToDate(""); }} className="ml-0.5 w-4 h-4 rounded-full bg-red-500 text-white text-[9px] flex items-center justify-center hover:bg-red-600 cursor-pointer">✕</span>)}
+              </button>
+              <DateRangePopup isOpen={showRegDatePopup} position={regPopupPos} fromDate={fromDate} toDate={toDate} onFromChange={setFromDate} onToChange={setToDate} onClear={() => { setFromDate(""); setToDate(""); }} onClose={() => setShowRegDatePopup(false)} dataAttr="reg" />
+            </div>
+
+            <div className={`op-fit-month relative flex-shrink-0 h-9 w-[100px] rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 ${selectedMonth ? "border-blue-500 text-blue-700 bg-blue-50" : "border-gray-300 text-gray-700 bg-white"}`} title="Appointment month">
+              <FaCalendarAlt className="w-3 h-3" />
+              <span>{selectedMonth ? `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(selectedMonth.slice(5, 7)) - 1]} ${selectedMonth.slice(2, 4)}` : "Month"}</span>
+              <input type="month" value={selectedMonth} onChange={handleMonthChange} onClick={(e) => { try { e.currentTarget.showPicker && e.currentTarget.showPicker(); } catch (err) { } }} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+            </div>
+            {isAdmin && (<>
+              <select value={revenueCategoryFilter} onChange={(e) => setRevenueCategoryFilter(e.target.value)} className="h-9 px-2 text-xs border border-gray-300 bg-white rounded-lg flex-shrink-0">
+                {REVENUE_CATEGORY_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}
+              </select>
+            </>)}
+            <button type="button" onClick={() => setShowMoreFilters(!showMoreFilters)} className="flex items-center gap-1.5 h-9 px-2.5 text-xs font-semibold text-indigo-700 bg-white border border-indigo-300 rounded-lg hover:bg-indigo-50 flex-shrink-0 whitespace-nowrap">
+              {showMoreFilters ? <FiChevronUp className="w-3.5 h-3.5" /> : <FiChevronDown className="w-3.5 h-3.5" />}
+              {showMoreFilters ? "Hide Filters" : "Show Filters"}
+            </button>
           </div>
-          <div className="flex items-center gap-1.5 justify-end flex-shrink-0">
-            <button style={{ display: "none" }} onClick={handleAddNewPatient} className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 shadow-sm whitespace-nowrap"><FiPlus className="w-3.5 h-3.5" /> Add Patient</button>
+          <div className="flex flex-nowrap items-center gap-1 justify-end min-w-0 flex-shrink">
+            <div className="inline-flex items-center h-9 rounded-lg border border-gray-300 bg-white overflow-hidden shadow-sm">
+              <button onClick={() => changeViewMode("classic")} className={`h-full px-3 text-xs font-semibold whitespace-nowrap transition-colors ${viewMode === "classic" ? "bg-blue-600 text-white" : "bg-white text-gray-700 hover:bg-gray-50"}`}>Classic View</button>
+              <button onClick={() => changeViewMode("latest")} className={`h-full px-3 text-xs font-semibold whitespace-nowrap transition-colors border-l border-gray-300 ${viewMode === "latest" ? "bg-blue-600 text-white" : "bg-white text-gray-700 hover:bg-gray-50"}`}>Latest View</button>
+            </div>
+            <button style={{ display: "none" }} onClick={handleAddNewPatient} className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 shadow-sm whitespace-nowrap"><FiPlus className="w-3.5 h-3.5" /> Add Customer</button>
             <button onClick={downloadCSV} className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-white bg-green-600 rounded-lg hover:bg-green-700 shadow-sm whitespace-nowrap"><FiDownload className="w-3.5 h-3.5" /> Export CSV</button>
-            <button onClick={() => handleRoleBasedNavigate("/inactive-patients")} className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 shadow-sm whitespace-nowrap"><FiClock className="w-3.5 h-3.5 text-amber-600" /> Inactive Patients</button>
+            <button onClick={() => handleRoleBasedNavigate("/inactive-patients")} className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 shadow-sm whitespace-nowrap"><FiClock className="w-3.5 h-3.5 text-amber-600" /> Inactive Customers</button>
           </div>
         </div>
 
         {/* ROW 2 - Filters */}
-        {showRevenueBreakdown && isAdmin && (
-          <div className="hidden lg:flex items-center gap-1.5 flex-nowrap mb-3 relative z-50">
+        {isAdmin && showMoreFilters && (
+          <div className="op-fit-row hidden lg:flex items-center gap-1 flex-nowrap mb-3 relative z-50">
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="h-9 px-2 text-xs border border-gray-300 bg-white rounded-lg flex-shrink-0">
               <option value="All">All Payment</option>
               <option value="Partial">Partial</option>
@@ -5655,9 +5941,6 @@ const handleSavePrescription = async () => {
             <select value={doctorFilter} onChange={(e) => handleDropdownFilterChange(setDoctorFilter, e.target.value)} className="h-9 px-2 text-xs border border-gray-300 bg-white rounded-lg max-w-[110px] truncate flex-shrink-0">
               <option value="All">All Doctors</option>
               {getUniqueDoctors().map((doc) => (<option key={doc.name} value={doc.name}>{doc.name}</option>))}
-            </select>
-            <select value={revenueCategoryFilter} onChange={(e) => setRevenueCategoryFilter(e.target.value)} className="h-9 px-2 text-xs border border-gray-300 bg-white rounded-lg flex-shrink-0">
-              {REVENUE_CATEGORY_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}
             </select>
             <select value={paymentTypeFilter} onChange={(e) => setPaymentTypeFilter(e.target.value)} className="h-9 px-2 text-xs border border-gray-300 bg-white rounded-lg flex-shrink-0">
               {PAYMENT_TYPE_FILTER_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}
@@ -5699,24 +5982,6 @@ const handleSavePrescription = async () => {
             </select>
 
             <div className="relative flex-shrink-0">
-              <button data-btn="reg" onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const popupWidth = 340;
-                const left = Math.min(rect.left, window.innerWidth - popupWidth - 20);
-                setRegPopupPos({ top: rect.bottom + 6, left });
-                setShowRegDatePopup(!showRegDatePopup);
-                setShowApptDatePopup(false);
-              }} className={`flex items-center gap-1.5 h-9 px-2.5 text-xs font-semibold rounded-lg border transition-all whitespace-nowrap ${(fromDate || toDate) ? "border-blue-500 text-blue-700 bg-blue-50 ring-2 ring-blue-500/10" : "border-gray-300 text-gray-700 bg-white hover:bg-gray-50"}`}>
-                <FaCalendarAlt className="w-3 h-3" />
-                <span>
-                  {!fromDate && !toDate ? "Reg Date" : fromDate && toDate ? `${fromDate.slice(8, 10)}/${fromDate.slice(5, 7)} – ${toDate.slice(8, 10)}/${toDate.slice(5, 7)}` : fromDate ? `From ${fromDate.slice(8, 10)}/${fromDate.slice(5, 7)}` : `To ${toDate.slice(8, 10)}/${toDate.slice(5, 7)}`}
-                </span>
-                {(fromDate || toDate) && (<span onClick={(e) => { e.stopPropagation(); setFromDate(""); setToDate(""); }} className="ml-0.5 w-4 h-4 rounded-full bg-red-500 text-white text-[9px] flex items-center justify-center hover:bg-red-600 cursor-pointer">✕</span>)}
-              </button>
-              <DateRangePopup isOpen={showRegDatePopup} position={regPopupPos} fromDate={fromDate} toDate={toDate} onFromChange={setFromDate} onToChange={setToDate} onClear={() => { setFromDate(""); setToDate(""); }} onClose={() => setShowRegDatePopup(false)} dataAttr="reg" />
-            </div>
-
-            <div className="relative flex-shrink-0">
               <button data-btn="appt" onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
                 const popupWidth = 340;
@@ -5734,7 +5999,6 @@ const handleSavePrescription = async () => {
               <DateRangePopup isOpen={showApptDatePopup} position={apptPopupPos} fromDate={apptFromDate} toDate={apptToDate} onFromChange={setApptFromDate} onToChange={setApptToDate} onClear={() => { setApptFromDate(""); setApptToDate(""); }} onClose={() => setShowApptDatePopup(false)} dataAttr="appt" />
             </div>
 
-            <input type="month" value={selectedMonth} onChange={handleMonthChange} className="h-9 px-2 text-xs border border-gray-300 bg-white rounded-lg flex-shrink-0 w-[110px]" title="Appointment month" />
 
             {timeFilter !== "All" && revenueCategoryFilter !== "All" && calculationData && (
               <button onClick={() => { setUserClosedCalcPopup(false); setShowCalculationPopup(true); }} className="flex items-center gap-1 h-9 px-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg flex-shrink-0" title="Show Calculation">
@@ -5783,7 +6047,7 @@ const handleSavePrescription = async () => {
 
         <div className="lg:hidden mb-3">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {TIME_FILTER_OPTIONS.map((opt) => (
+            {(isAdmin ? TIME_FILTER_OPTIONS : TIME_FILTER_OPTIONS.filter(o => !["lastMonth", "thisYear", "All"].includes(o.value))).map((opt) => (
               <button key={opt.value} onClick={() => handleTimeFilterChange(opt.value)} className={`px-4 py-2.5 text-xs font-bold rounded-lg border transition-all whitespace-nowrap flex-shrink-0 ${timeFilter === opt.value ? "bg-blue-600 text-white border-blue-600 shadow-sm" : "bg-white text-gray-600 border-gray-300"}`}>{opt.label}</button>
             ))}
           </div>
@@ -5794,7 +6058,7 @@ const handleSavePrescription = async () => {
 
         {/* Mobile Filters */}
         <div className="lg:hidden">
-          {showMobileFilters && showRevenueBreakdown && isAdmin && (
+          {showMobileFilters && isAdmin && (
             <div className="mb-4 p-4 bg-white rounded-xl border border-gray-200 space-y-3">
               <div><label className="block text-xs font-medium text-gray-600 mb-1">Search</label>
                 <div className="relative">
@@ -5855,24 +6119,24 @@ const handleSavePrescription = async () => {
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">Registered Date</label>
                 <div className="grid grid-cols-2 gap-2">
-                  <input type="date" value={fromDate} onChange={handleFromDateChange} className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg" />
-                  <input type="date" value={toDate} onChange={handleToDateChange} className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg" />
+                  <input type="date" value={fromDate} onChange={handleFromDateChange} onClick={openNativePicker} className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg" />
+                  <input type="date" value={toDate} onChange={handleToDateChange} onClick={openNativePicker} className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg" />
                 </div>
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">Appointment Date</label>
                 <div className="grid grid-cols-2 gap-2">
-                  <input type="date" value={apptFromDate} onChange={handleApptFromChange} className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg" />
-                  <input type="date" value={apptToDate} onChange={handleApptToChange} className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg" />
+                  <input type="date" value={apptFromDate} onChange={handleApptFromChange} onClick={openNativePicker} className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg" />
+                  <input type="date" value={apptToDate} onChange={handleApptToChange} onClick={openNativePicker} className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg" />
                 </div>
               </div>
               <div className="flex items-center gap-1.5 h-9 px-2 border border-gray-300 bg-white rounded-lg flex-shrink-0">
                 <FaCalendarAlt className="w-3 h-3 text-gray-500" />
                 <span className="text-[10px] font-bold text-gray-500 uppercase whitespace-nowrap">Month Wise:</span>
-                <input type="month" value={selectedMonth} onChange={handleMonthChange} className="text-[11px] border-0 bg-transparent text-gray-900 focus:outline-none w-[110px]" title="Filter by appointment month" />
+                <input type="month" value={selectedMonth} onChange={handleMonthChange} onClick={openNativePicker} className="text-[11px] border-0 bg-transparent text-gray-900 focus:outline-none w-[110px]" title="Filter by appointment month" />
               </div>
               <div className="pt-3 border-t border-gray-200 flex gap-2">
-                <button style={{ display: "none" }} onClick={handleAddNewPatient} className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-lg"><FiPlus className="w-4 h-4" /> Add Patient</button>
+                <button style={{ display: "none" }} onClick={handleAddNewPatient} className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-lg"><FiPlus className="w-4 h-4" /> Add Customer</button>
                 <button onClick={downloadCSV} disabled={!filteredPatients.length} className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-semibold text-white bg-green-600 rounded-lg disabled:opacity-50"><FiDownload className="w-4 h-4" /> Export</button>
               </div>
               {hasActiveFilters && (
@@ -5884,35 +6148,25 @@ const handleSavePrescription = async () => {
 
         {/* Revenue Breakdown */}
         <div className="mb-6 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden relative z-0">
-          <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-indigo-50 to-blue-50 border-b border-gray-200">
+          <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-indigo-50 to-blue-50 border-b border-gray-200 [&:not(:has(button))]:hidden">
             <div className="flex items-center gap-2">
-              <FaMoneyBillWave className="text-indigo-600 w-5 h-5" />
-              <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider">Revenue Breakdown</h3>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-indigo-700 bg-white px-3 py-1 rounded-full border border-indigo-200">{displayTotal} patients</span>
               {timeFilter !== "All" && revenueCategoryFilter !== "All" && calculationData && (
                 <button onClick={() => { setUserClosedCalcPopup(false); setShowCalculationPopup(true); }} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-indigo-700 bg-white border border-indigo-300 rounded-lg hover:bg-indigo-50 shadow-sm transition-colors"><FaCalculator className="w-3.5 h-3.5" /> Calculation</button>
               )}
-              <button onClick={() => setShowRevenueBreakdown(!showRevenueBreakdown)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-indigo-700 bg-white border border-indigo-300 rounded-lg hover:bg-indigo-50 shadow-sm transition-colors">
-                {showRevenueBreakdown ? <FiChevronUp className="w-3.5 h-3.5" /> : <FiChevronDown className="w-3.5 h-3.5" />}
-                {showRevenueBreakdown ? "Hide" : "Show"}
-              </button>
             </div>
           </div>
 
-          {showRevenueBreakdown && (
+          {true && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3">
 
-              <div className="rounded-lg p-4 border border-blue-200 bg-blue-50 min-h-[115px] flex flex-col justify-between">
-                <div className="flex items-start justify-between mb-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-blue-700 uppercase"><FaClinicMedical className="text-xs" /> Clinic Revenue</div>
-                  <div className="flex flex-col items-end">
-                    <span className="text-[11px] font-bold text-blue-600 leading-tight">FootFall: {categoryRevenue.clinic.footFall}</span>
-                    <span className="text-xl font-extrabold text-blue-800">{fmt(categoryRevenue.clinic.total)}</span>
-                  </div>
+              <div className="rounded-lg p-3 border border-blue-200 bg-blue-50 min-h-[84px] flex flex-col justify-between">
+                <div className="mb-1">
+                  <div className="flex items-center justify-between gap-2 text-sm op-bold op-rev-head"><div className="flex items-center gap-2 text-sm font-extrabold text-blue-700 uppercase"><FaClinicMedical className="text-sm w-4 shrink-0" /> Clinic Revenue</div><span className="text-base font-extrabold text-blue-800">{fmt(categoryRevenue.clinic.total)}</span></div>
+                  <div className="flex items-center justify-between gap-2 mt-1 text-sm font-extrabold text-blue-600 op-rev-foot"><span className="flex items-center gap-2"><FaUserFriends className="text-sm w-4 shrink-0" /> Footfall</span><span>{categoryRevenue.clinic.footFall}</span></div>
                 </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold">
+                <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-auto pt-2 text-xs font-extrabold">
                   <span className="text-emerald-700 whitespace-nowrap">Cash: {fmt(categoryRevenue.clinic.cash)}</span>
                   <span className="text-cyan-700 whitespace-nowrap">Online: {fmt(categoryRevenue.clinic.online)}</span>
                   <span className="text-red-600 whitespace-nowrap">Due: {fmt(categoryRevenue.clinic.due)}</span>
@@ -5920,30 +6174,24 @@ const handleSavePrescription = async () => {
               </div>
 
               {!isDoctorUser && (<>
-                <div className="rounded-lg p-4 border border-purple-200 bg-purple-50 min-h-[115px] flex flex-col justify-between">
-                  <div className="flex items-start justify-between mb-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-purple-700 uppercase"><FaFlask className="text-xs" /> Lab Revenue</div>
-                    <div className="flex flex-col items-end">
-                      <span className="text-[11px] font-bold text-purple-600 leading-tight">FootFall: {categoryRevenue.lab.footFall}</span>
-                      <span className="text-xl font-extrabold text-purple-800">{fmt(categoryRevenue.lab.total)}</span>
-                    </div>
+                <div className="rounded-lg p-3 border border-purple-200 bg-purple-50 min-h-[84px] flex flex-col justify-between">
+                  <div className="mb-1">
+                    <div className="flex items-center justify-between gap-2 text-sm op-bold op-rev-head"><div className="flex items-center gap-2 text-sm font-extrabold text-purple-700 uppercase"><FaFlask className="text-sm w-4 shrink-0" /> Lab Revenue</div><span className="text-base font-extrabold text-purple-800">{fmt(categoryRevenue.lab.total)}</span></div>
+                    <div className="flex items-center justify-between gap-2 mt-1 text-sm font-extrabold text-purple-600 op-rev-foot"><span className="flex items-center gap-2"><FaUserFriends className="text-sm w-4 shrink-0" /> Footfall</span><span>{categoryRevenue.lab.footFall}</span></div>
                   </div>
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold">
+                  <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-auto pt-2 text-xs font-extrabold">
                     <span className="text-emerald-700 whitespace-nowrap">Cash: {fmt(categoryRevenue.lab.cash)}</span>
                     <span className="text-cyan-700 whitespace-nowrap">Online: {fmt(categoryRevenue.lab.online)}</span>
                     <span className="text-red-600 whitespace-nowrap">Due: {fmt(categoryRevenue.lab.due)}</span>
                   </div>
                 </div>
 
-                <div className="rounded-lg p-4 border border-green-200 bg-green-50 min-h-[115px] flex flex-col justify-between">
-                  <div className="flex items-start justify-between mb-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-green-700 uppercase"><FaPills className="text-xs" /> Pharmacy Revenue</div>
-                    <div className="flex flex-col items-end">
-                      <span className="text-[11px] font-bold text-green-600 leading-tight">FootFall: {categoryRevenue.pharmacy.footFall}</span>
-                      <span className="text-xl font-extrabold text-green-800">{fmt(categoryRevenue.pharmacy.total)}</span>
-                    </div>
+                <div className="rounded-lg p-3 border border-green-200 bg-green-50 min-h-[84px] flex flex-col justify-between">
+                  <div className="mb-1">
+                    <div className="flex items-center justify-between gap-2 text-sm op-bold op-rev-head"><div className="flex items-center gap-2 text-sm font-extrabold text-green-700 uppercase"><FaPills className="text-sm w-4 shrink-0" /> Pharmacy Revenue</div><span className="text-base font-extrabold text-green-800">{fmt(categoryRevenue.pharmacy.total)}</span></div>
+                    <div className="flex items-center justify-between gap-2 mt-1 text-sm font-extrabold text-green-600 op-rev-foot"><span className="flex items-center gap-2"><FaUserFriends className="text-sm w-4 shrink-0" /> Footfall</span><span>{categoryRevenue.pharmacy.footFall}</span></div>
                   </div>
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold">
+                  <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-auto pt-2 text-xs font-extrabold">
                     <span className="text-emerald-700 whitespace-nowrap">Cash: {fmt(categoryRevenue.pharmacy.cash)}</span>
                     <span className="text-cyan-700 whitespace-nowrap">Online: {fmt(categoryRevenue.pharmacy.online)}</span>
                     <span className="text-red-600 whitespace-nowrap">Due: {fmt(categoryRevenue.pharmacy.due)}</span>
@@ -5951,18 +6199,16 @@ const handleSavePrescription = async () => {
                 </div>
               </>)}
 
-              <div className="rounded-lg p-4 border border-slate-300 bg-slate-50 min-h-[115px] flex flex-col justify-between">
-                <div className="flex items-start justify-between mb-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase"><FaRupeeSign className="text-xs" /> Total Collected</div>
-                  <div className="flex flex-col items-end">
-                    <span className="text-[11px] font-bold text-slate-600 leading-tight">FootFall: {isDoctorUser ? categoryRevenue.clinic.footFall : categoryRevenue.grandFootFall}</span>
-                    <span className="text-xl font-extrabold text-slate-900">{fmt(isDoctorUser ? categoryRevenue.clinic.total : categoryRevenue.grandTotal)}</span>
-                  </div>
+              <div className="rounded-lg p-3 border border-slate-300 bg-slate-50 min-h-[84px] flex flex-col justify-between">
+                <div className="mb-1">
+                  <div className="flex items-center justify-between gap-2 text-sm op-bold op-rev-head"><div className="flex items-center gap-2 text-sm font-extrabold text-slate-700 uppercase"><FaRupeeSign className="text-sm w-4 shrink-0" /> Total Collected</div><span className="text-base font-extrabold text-slate-900">{fmt(isDoctorUser ? categoryRevenue.clinic.total : categoryRevenue.grandTotal)}</span></div>
+                  <div className="flex items-center justify-between gap-2 mt-1 text-sm font-extrabold text-slate-600 op-rev-foot"><span className="flex items-center gap-2"><FaUserFriends className="text-sm w-4 shrink-0" /> Footfall</span><span>{isDoctorUser ? categoryRevenue.clinic.footFall : categoryRevenue.grandFootFall}</span></div>
                 </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold">
-                  <span className="text-blue-700 whitespace-nowrap">Clinic: {fmt(categoryRevenue.clinic.total)}</span>
-                  {!isDoctorUser && <span className="text-purple-700 whitespace-nowrap">Lab: {fmt(categoryRevenue.lab.total)}</span>}
-                  {!isDoctorUser && <span className="text-green-700 whitespace-nowrap">Pharmacy: {fmt(categoryRevenue.pharmacy.total)}</span>}
+                <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-auto pt-2 text-xs font-extrabold">
+                  <span className="text-emerald-700 whitespace-nowrap">Cash: {fmt(collectedSplit.cash)}</span>
+                  <span className="text-cyan-700 whitespace-nowrap">Online: {fmt(collectedSplit.online)}</span>
+                  <span className="text-red-600 whitespace-nowrap">Due: {fmt(collectedSplit.due)}</span>
+                  {!isDoctorUser && <span className="text-amber-700 whitespace-nowrap">Disc: {fmt(totalDiscountAmt)}</span>}
                 </div>
               </div>
             </div>
@@ -5970,37 +6216,36 @@ const handleSavePrescription = async () => {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4 mb-6">
-          <div className={`emp-dash__stat cursor-pointer hover:shadow-md transition-all ${activeCardFilter === "all" ? "ring-2 ring-blue-500/20 border-blue-400" : ""}`} onClick={() => handleCardClick("all")}>
-            <div className="emp-dash__stat-top"><span className="emp-dash__stat-label">Total Clinic Patients</span><div className="emp-dash__stat-icon emp-dash__stat-icon--rate"><FiUsers /></div></div>
-            <div className="emp-dash__stat-value">{stats.total}</div>
+        <div className={`${showMoreFilters ? "" : "hidden"} grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4 mb-6`}>
+          <div className={`emp-dash__stat cursor-pointer hover:scale-105 ${activeCardFilter === "all" ? "ring-2 ring-blue-500/20 border-blue-400" : ""}`} onClick={() => handleCardClick("all")}>
+            <div className="emp-dash__stat-top"><span className="emp-dash__stat-label">Total Clinic Patients</span><span className="op-bold">{stats.total}</span><div className="emp-dash__stat-icon emp-dash__stat-icon--rate hidden" style={{ display: "none" }}><FiUsers /></div></div>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0 text-[10px] font-bold leading-tight">
-              <span className="text-emerald-600 whitespace-nowrap">Active: {stats.active}</span>
-              <span className="text-red-500 whitespace-nowrap">Inactive: {stats.inactive}</span>
             </div>
+            {renderSplit("total")}
           </div>
-          <div className={`emp-dash__stat cursor-pointer hover:shadow-md transition-all ${activeCardFilter === "Paid" ? "ring-2 ring-emerald-500/20 border-emerald-400" : ""}`} onClick={() => handleCardClick("Paid")}>
-            <div className="emp-dash__stat-top"><span className="emp-dash__stat-label">Paid</span><div className="emp-dash__stat-icon emp-dash__stat-icon--present"><FiUserCheck /></div></div>
-            <div className="emp-dash__stat-value text-emerald-600">{stats.paid}</div><div className="emp-dash__stat-meta">completed payments</div>
+          <div className={`emp-dash__stat cursor-pointer hover:scale-105 ${activeCardFilter === "Paid" ? "ring-2 ring-emerald-500/20 border-emerald-400" : ""}`} onClick={() => handleCardClick("Paid")}>
+            <div className="emp-dash__stat-top"><span className="emp-dash__stat-label">Paid</span><span className="op-bold">{stats.paid}</span><div className="emp-dash__stat-icon emp-dash__stat-icon--present hidden" style={{ display: "none" }}><FiUserCheck /></div></div>
+            {renderSplit("paid")}
           </div>
-          <div className={`emp-dash__stat cursor-pointer hover:shadow-md transition-all ${activeCardFilter === "Partial" ? "ring-2 ring-amber-500/20 border-amber-400" : ""}`} onClick={() => handleCardClick("Partial")}>
-            <div className="emp-dash__stat-top"><span className="emp-dash__stat-label">Partial</span><div className="emp-dash__stat-icon emp-dash__stat-icon--rate"><FaClock /></div></div>
-            <div className="emp-dash__stat-value text-amber-600">{stats.partial}</div><div className="emp-dash__stat-meta">partially paid</div>
+          <div className={`emp-dash__stat cursor-pointer hover:scale-105 ${activeCardFilter === "Partial" ? "ring-2 ring-amber-500/20 border-amber-400" : ""}`} onClick={() => handleCardClick("Partial")}>
+            <div className="emp-dash__stat-top"><span className="emp-dash__stat-label">Partial</span><span className="op-bold">{stats.partial}</span><div className="emp-dash__stat-icon emp-dash__stat-icon--rate hidden" style={{ display: "none" }}><FaClock /></div></div>
+            {renderSplit("partial")}
           </div>
-          <div className={`emp-dash__stat cursor-pointer hover:shadow-md transition-all ${activeCardFilter === "Due" ? "ring-2 ring-red-500/20 border-red-400" : ""}`} onClick={() => handleCardClick("Due")}>
-            <div className="emp-dash__stat-top"><span className="emp-dash__stat-label">Due</span><div className="emp-dash__stat-icon emp-dash__stat-icon--late"><FiXCircle /></div></div>
-            <div className="emp-dash__stat-value text-red-500">{stats.due}</div><div className="emp-dash__stat-meta">overdue payments</div>
+          <div className={`emp-dash__stat cursor-pointer hover:scale-105 ${activeCardFilter === "Due" ? "ring-2 ring-red-500/20 border-red-400" : ""}`} onClick={() => handleCardClick("Due")}>
+            <div className="emp-dash__stat-top"><span className="emp-dash__stat-label">Due</span><span className="op-bold">{stats.due}</span><div className="emp-dash__stat-icon emp-dash__stat-icon--late hidden" style={{ display: "none" }}><FiXCircle /></div></div>
+            {renderSplit("due")}
           </div>
           <div className="emp-dash__stat">
             <div className="emp-dash__stat-top">
               <span className="emp-dash__stat-label">Total Collected</span>
-              <div className="emp-dash__stat-icon emp-dash__stat-icon--present"><FaRupeeSign /></div>
+              <span className="op-bold">{fmt(isDoctorUser ? categoryRevenue.clinic.total : categoryRevenue.grandTotal)}</span>
+              <div className="emp-dash__stat-icon emp-dash__stat-icon--present hidden" style={{ display: "none" }}><FaRupeeSign /></div>
             </div>
-            <div className="emp-dash__stat-value text-blue-700">{fmt(isDoctorUser ? categoryRevenue.clinic.total : categoryRevenue.grandTotal)}</div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0 text-[9px] font-bold leading-tight">
-              <span className="text-blue-700 whitespace-nowrap">Clinic: {fmt(categoryRevenue.clinic.total)}</span>
-              {!isDoctorUser && <span className="text-purple-700 whitespace-nowrap">Lab: {fmt(categoryRevenue.lab.total)}</span>}
-              {!isDoctorUser && <span className="text-green-700 whitespace-nowrap">Pharmacy: {fmt(categoryRevenue.pharmacy.total)}</span>}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0 text-[10px] font-bold leading-tight op-bold">
+              <span className="text-emerald-700 whitespace-nowrap">Cash: {fmt(collectedSplit.cash)}</span>
+              <span className="text-cyan-700 whitespace-nowrap">Online: {fmt(collectedSplit.online)}</span>
+              <span className="text-red-600 whitespace-nowrap">Due: {fmt(collectedSplit.due)}</span>
+              {!isDoctorUser && <span className="text-amber-700 whitespace-nowrap">Disc: {fmt(totalDiscountAmt)}</span>}
             </div>
           </div>
         </div>
@@ -6065,11 +6310,11 @@ const handleSavePrescription = async () => {
 
             <div id="op-form-modal" className="bg-white rounded-2xl w-full max-w-[1200px] p-4 sm:p-6 md:p-8 shadow-2xl border border-gray-200 relative max-h-[calc(100vh-7rem)] sm:max-h-[calc(100vh-8rem)] overflow-y-auto">
               <div className="-mx-4 -mt-4 sm:-mx-6 sm:-mt-6 md:-mx-8 md:-mt-8 mb-4 px-4 sm:px-6 md:px-8 pt-5 pb-4 rounded-t-2xl bg-white border-b border-slate-200">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 flex-wrap">
                   <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center flex-shrink-0">
                     <FaUserInjured className="w-5 h-5" />
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <h3 className="font-bold text-base sm:text-lg text-slate-900 truncate">
                       {isEditMode ? "Edit Patient Details" : "Register OPD Patient & Book Slot"}
                     </h3>
@@ -6077,6 +6322,48 @@ const handleSavePrescription = async () => {
                       {isEditMode ? "Patient info editable — amount/lab/medicine locked" : "Fill in patient and consultation details below"}
                     </p>
                   </div>
+                  {/* ✅ Registration Date & Time (sirf naya booking me) */}
+                  {!isEditMode && (() => {
+                    const pad = (n) => String(n).padStart(2, "0");
+                    const d = new Date();
+                    const nowLocal = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                    return (
+                      <div className="flex flex-col ml-auto">
+                        <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Registration Date &amp; Time</label>
+                        {(() => {
+                          const cur = formData.regDateTime || nowLocal;
+                          const [dPart, tPart = "00:00"] = cur.split("T");
+                          const [hh = "00", mm = "00"] = tPart.split(":");
+                          // ✅ date/time badalte hi future ka na ho, aur appt date (jab tak khud na chuni) reg date wali
+                          const apply = (nd, nh, nm) => {
+                            let v = `${nd}T${nh}:${nm}`;
+                            if (v > nowLocal) v = nowLocal;
+                            setFormData((p) => ({ ...p, regDateTime: v, ...(p._apptTouched ? {} : { appointmentDate: v.slice(0, 10) }) }));
+                          };
+                          const selCls = "h-9 px-1.5 text-xs font-semibold border border-gray-300 rounded-lg bg-white cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500";
+                          return (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="date"
+                                value={dPart}
+                                max={nowLocal.slice(0, 10)}
+                                onClick={openNativePicker}
+                                onChange={(e) => { if (e.target.value) apply(e.target.value, hh, mm); e.target.blur(); }} // ✅ date chunte hi calendar band
+                                className="cursor-pointer h-9 px-2 text-xs font-semibold border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                              />
+                              <select value={hh} onChange={(e) => apply(dPart, e.target.value, mm)} className={selCls} title="Hour">
+                                {Array.from({ length: 24 }, (_, i) => pad(i)).map((x) => <option key={x} value={x}>{x}</option>)}
+                              </select>
+                              <span className="font-bold text-gray-500">:</span>
+                              <select value={mm} onChange={(e) => apply(dPart, hh, e.target.value)} className={selCls} title="Minute">
+                                {Array.from({ length: 60 }, (_, i) => pad(i)).map((x) => <option key={x} value={x}>{x}</option>)}
+                              </select>
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* STEPPER */}
@@ -6206,7 +6493,7 @@ const handleSavePrescription = async () => {
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
                       <div className="hidden sm:flex sm:items-center sm:gap-3">
                         <label className="block text-[11px] font-semibold text-slate-600 uppercase tracking-wide mb-1.5 sm:mb-0 flex-shrink-0 whitespace-nowrap sm:w-12">DOB</label>
-                        <input type="date" name="dob" value={formData.dob} onChange={handleInputChange} className={`w-full min-w-0 border rounded-xl px-3 py-3 text-sm font-medium ${isEditMode ? "bg-gray-100 text-gray-500 cursor-not-allowed border-gray-200" : "bg-white border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none"}`} disabled={isEditMode} />
+                        <input type="date" name="dob" value={formData.dob} onChange={handleInputChange} onClick={openNativePicker} className={`w-full min-w-0 border rounded-xl px-3 py-3 text-sm font-medium ${isEditMode ? "bg-gray-100 text-gray-500 cursor-not-allowed border-gray-200" : "bg-white border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none"}`} disabled={isEditMode} />
                       </div>
                       <div className="sm:flex sm:items-center sm:gap-3">
                         <label className="block text-[11px] font-semibold text-slate-600 uppercase tracking-wide mb-1.5 sm:mb-0 flex-shrink-0 whitespace-nowrap sm:w-10">Age</label>
@@ -6300,7 +6587,9 @@ const handleSavePrescription = async () => {
                             {
                               key: "doctor", label: "Doctor Consultation", icon: FaStethoscope,
                               sub: !isEditMode && formData.doctorConsultation && formData.doctorId
-                                ? (docFee > 0 ? `Fee ₹${docFee}` : "Fee not set")
+                                ? (consultFree && consultFree.free && consultFree.doctorId === formData.doctorId
+                                  ? `Free — valid till ${String(consultFree.validUntil || "").split("-").reverse().join("/")}`
+                                  : (docFee > 0 ? `Fee ₹${docFee}` : "Fee not set"))
                                 : "Choose doctor, date & slot",
                               on: !!formData.doctorConsultation, disabled: docLocked,
                               onClass: "border-indigo-500 bg-indigo-50 ring-4 ring-indigo-500/10",
@@ -6363,12 +6652,12 @@ const handleSavePrescription = async () => {
                         </div>
                         <div className="flex-1 min-w-0 w-full">
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div className="relative">
-                              {/* ✅ Add button field ke andar (chhota) */}
+                            <div className="relative pr-[4.25rem]">
+                              {/* ✅ Add button field ke BAHAR (right side) */}
                               <button
                                 type="button"
                                 onClick={() => handleRoleBasedNavigate("/doctor-management")}
-                                className="absolute right-9 top-1/2 -translate-y-1/2 z-10 inline-flex items-center gap-0.5 px-2 py-1 rounded-full text-[10px] font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200"
+                                className="absolute right-0 top-1/2 -translate-y-1/2 z-10 inline-flex items-center gap-0.5 px-2 py-1 rounded-full text-[10px] font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200"
                                 title="Add New Doctor"
                               >
                                 <FaPlus className="w-2 h-2" /> Add
@@ -6377,7 +6666,7 @@ const handleSavePrescription = async () => {
                                 name="doctorId"
                                 value={formData.doctorId}
                                 onChange={handleInputChange}
-                                className="w-full border rounded-xl pl-3 pr-20 py-3 text-base sm:text-sm font-medium bg-white border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none"
+                                className="w-full border rounded-xl pl-3 pr-3 py-3 text-base sm:text-sm font-medium bg-white border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none"
                               >
                                 <option value="">Select Doctor</option>
                                 {doctors.map((d) => (
@@ -6394,7 +6683,8 @@ const handleSavePrescription = async () => {
                                 name="appointmentDate"
                                 value={formData.appointmentDate}
                                 onChange={handleInputChange}
-                                className={`w-full border rounded-xl px-3 py-3 text-base sm:text-sm font-medium bg-white border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none ${formData.appointmentDate ? "" : "text-transparent"}`}
+                                onClick={openNativePicker}
+                                className={`cursor-pointer w-full border rounded-xl px-3 py-3 text-base sm:text-sm font-medium bg-white border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none ${formData.appointmentDate ? "" : "text-transparent"}`}
                               />
                               {!formData.appointmentDate && (
                                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-base sm:text-sm font-medium text-slate-400 pointer-events-none">Select appointment date</span>
@@ -6462,7 +6752,7 @@ const handleSavePrescription = async () => {
                                   <span className="font-bold text-emerald-600">₹{svc.price}</span>
                                   {svc.isDoctorConsultation ? (
                                     <span className="text-[9px] font-bold uppercase text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded">Auto</span>
-                                  ) : (
+                                  ) : (isEditMode && !isAdmin) ? null : (
                                     <button type="button" onClick={() => handleRemoveServiceItem(svc._id)} className="text-red-400 hover:text-red-600"><FaMinusCircle className="w-3 h-3" /></button>
                                   )}
                                 </div>
@@ -6471,13 +6761,13 @@ const handleSavePrescription = async () => {
                           )}
                           <div className="flex items-center gap-2 flex-wrap">
                             <div className="flex-1 min-w-[140px] relative service-dropdown-add-patient">
-                              <input type="text" value={formData.serviceName || ""} onChange={(e) => {
+                              <input type="text" disabled={isEditMode && !isAdmin} value={formData.serviceName || ""} onChange={(e) => {
                                 const v = e.target.value;
                                 setFormData((p) => ({ ...p, serviceName: v }));
                                 setSelectedServiceId(""); // 👈 YEH NAYI LINE ADD KAREIN (Type karte hi ID reset)
                                 if (v.trim()) { setFilteredServices(services.filter((s) => s.name.toLowerCase().includes(v.toLowerCase()))); setShowServiceSuggestions(true); }
                                 else { setFilteredServices([]); setShowServiceSuggestions(false); }
-                              }} placeholder="Service name" className="w-full bg-white border border-gray-300 rounded-xl px-3 py-3 text-base sm:text-sm font-medium focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none" />
+                              }} placeholder="Service name" className="w-full disabled:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60 bg-white border border-gray-300 rounded-xl px-3 py-3 text-base sm:text-sm font-medium focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none" />
                               {showServiceSuggestions && filteredServices.length > 0 && (
                                 <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-xl max-h-48 overflow-y-auto z-50">
                                   {filteredServices.map((svc) => (
@@ -6493,8 +6783,8 @@ const handleSavePrescription = async () => {
                                 </div>
                               )}
                             </div>
-                            <input type="number" value={formData.servicePrice || ""} onChange={(e) => setFormData((p) => ({ ...p, servicePrice: e.target.value }))} placeholder="Price" className="w-24 bg-white border border-gray-300 rounded-xl px-3 py-3 text-base sm:text-sm font-medium focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none" />
-                            <button type="button" onClick={handleAddCustomServiceItem} className="px-4 py-3 text-xs font-bold text-white bg-emerald-600 rounded-full flex items-center gap-1"><FaPlus className="w-3 h-3" /> Add</button>
+                            <input type="number" disabled={isEditMode && !isAdmin} value={formData.servicePrice || ""} onChange={(e) => setFormData((p) => ({ ...p, servicePrice: e.target.value }))} placeholder="Price" className="w-24 disabled:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60 bg-white border border-gray-300 rounded-xl px-3 py-3 text-base sm:text-sm font-medium focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none" />
+                            <button type="button" disabled={isEditMode && !isAdmin} onClick={handleAddCustomServiceItem} className="px-4 py-3 text-xs font-bold text-white bg-emerald-600 rounded-full flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"><FaPlus className="w-3 h-3" /> Add</button>
                           </div>
                           {formData.serviceItems.length > 0 && (
                             <div className="mt-3 p-2.5 bg-white rounded-lg border border-gray-200 flex justify-between">
@@ -6544,12 +6834,22 @@ const handleSavePrescription = async () => {
                               />
                               <button
                                 type="button"
-                                onClick={addCatItem}
+                                onClick={() => addCatItem()}
                                 disabled={!String(catItemPrice).trim()}
                                 className={`px-4 py-3 text-xs font-bold text-white rounded-full flex items-center gap-1 disabled:opacity-50 whitespace-nowrap ${cc.btn}`}
                               >
                                 <FaPlus className="w-3 h-3" /> Add
                               </button>
+                              {isLab && (
+                                <button
+                                  type="button"
+                                  onClick={() => setHcPicker("cat")}
+                                  title="Home Collection"
+                                  className="px-4 py-3 text-xs font-bold text-purple-700 bg-purple-50 border border-purple-300 hover:bg-purple-100 rounded-full flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <FaHome className="w-3.5 h-3.5" /> Collection
+                                </button>
+                              )}
                             </div>
                           </div>
 
@@ -6587,7 +6887,7 @@ const handleSavePrescription = async () => {
                                         <div className="font-semibold text-slate-700 truncate text-[11px]" title={item.name}>{item.name}</div>
                                       </td>
                                       <td className="px-3 py-2">
-                                        <input type="number" min="0" value={item.price} onChange={(e) => updateCatItem(i, { price: Number(e.target.value) || 0 })} className={`w-20 ${inp} ${cc.amt}`} />
+                                        <input type="number" min="0" value={item.price || ""} onChange={(e) => updateCatItem(i, { price: Number(e.target.value) || 0 })} className={`w-20 ${inp} ${cc.amt}`} />
                                       </td>
                                       <td className="px-3 py-2">
                                         <input type="number" min="0" placeholder="0" value={item.discount || ""} onChange={(e) => updateCatItem(i, { discount: Number(e.target.value) || 0 })} className={`w-16 ${inp} text-rose-700`} />
@@ -6638,8 +6938,9 @@ const handleSavePrescription = async () => {
                                     <td className="px-3 py-2.5"><span className={`text-sm font-extrabold ${cc.footText}`}>₹{sumOf("price")}</span></td>
                                     <td className="px-3 py-2.5"><span className="text-sm font-extrabold text-rose-700">₹{Math.round(sumOf("price") - sum.total)}</span></td>
                                     <td className="px-3 py-2.5"></td>
-                                    <td className="px-3 py-2.5"><span className="text-sm font-extrabold text-emerald-700">₹{sum.paidTotal}</span></td>
-                                    <td colSpan={3} className="px-3 py-2.5"></td>
+                                    <td className="px-3 py-2.5 text-left"><span className="text-sm font-extrabold text-emerald-700">₹{sum.paidTotal}</span></td>
+                                    <td className="px-3 py-2.5 text-left"><span className="text-[11px] font-extrabold text-gray-700 whitespace-nowrap">{catItems.map((x) => x.paymentMode).filter(Boolean).join("/")}</span></td>
+                                    <td colSpan={2} className="px-3 py-2.5"></td>
                                     <td className="px-3 py-2.5 text-center bg-red-100/50"><span className="text-sm font-extrabold text-red-600">₹{sumOf("dueAmount")}</span></td>
                                     <td className="px-3 py-2.5"></td>
                                   </tr>
@@ -6669,8 +6970,8 @@ const handleSavePrescription = async () => {
                         )}
                       </div>
                       <div className="grid grid-cols-2 gap-2 sm:gap-4 flex-1 min-w-0">
-                        <div className="relative">
-                          <button type="button" onClick={handleAddCustomerReferral} className="absolute right-9 top-[22px] -translate-y-1/2 z-10 inline-flex items-center gap-0.5 px-2 py-1 rounded-full text-[10px] font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200">
+                        <div className="relative pr-[4.25rem]">
+                          <button type="button" onClick={handleAddCustomerReferral} className="absolute right-0 top-[22px] -translate-y-1/2 z-10 inline-flex items-center gap-0.5 px-2 py-1 rounded-full text-[10px] font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200">
                             <FaPlus className="w-2 h-2" /> Add
                           </button>
                           <select value={formData.referralCustomerId} onChange={(e) => {
@@ -6680,7 +6981,7 @@ const handleSavePrescription = async () => {
                               setFormData((p) => ({ ...p, referredByCustomer: "", referralCustomerId: "", offerApplied: null }));
                               setSelectedCustomerOffers([]); setSelectedOfferId(""); setAppliedOffer(null);
                             }
-                          }} className="w-full border rounded-xl pl-3 pr-20 py-3 text-base sm:text-sm font-medium bg-white border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none">
+                          }} className="w-full border rounded-xl pl-3 pr-3 py-3 text-base sm:text-sm font-medium bg-white border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none">
                             <option value="">-- Select Customer --</option>
                             {referralContacts.filter((c) => c.referralType === "customer").map((c) => (
                               <option key={c._id} value={c._id}>{c.customerName || "N/A"} {c.customerPhone ? `(${c.customerPhone})` : ""}</option>
@@ -6753,8 +7054,8 @@ const handleSavePrescription = async () => {
                           )}
                         </div>
 
-                        <div className="relative">
-                          <button type="button" onClick={handleAddDoctorReferral} className="absolute right-9 top-[22px] -translate-y-1/2 z-10 inline-flex items-center gap-0.5 px-2 py-1 rounded-full text-[10px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200">
+                        <div className="relative pr-[4.25rem]">
+                          <button type="button" onClick={handleAddDoctorReferral} className="absolute right-0 top-[22px] -translate-y-1/2 z-10 inline-flex items-center gap-0.5 px-2 py-1 rounded-full text-[10px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200">
                             <FaPlus className="w-2 h-2" /> Add
                           </button>
                           {catMode === "lab" ? (
@@ -6788,7 +7089,7 @@ const handleSavePrescription = async () => {
                                     const c = referralContacts.find((x) => x._id === v && x.referralType === "doctor");
                                     if (c) handleReferralDoctorSelect(c);
                                   }}
-                                  className="w-full border rounded-xl pl-3 pr-20 py-3 text-base sm:text-sm font-medium bg-white border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none"
+                                  className="w-full border rounded-xl pl-3 pr-3 py-3 text-base sm:text-sm font-medium bg-white border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none"
                                 >
                                   {labDocValue === "__none__"
                                     ? <option value="__none__">-- Select Doctor --</option>
@@ -6850,7 +7151,7 @@ const handleSavePrescription = async () => {
                                     const c = referralContacts.find((x) => x._id === v && x.referralType === "doctor");
                                     if (c) handleReferralDoctorSelect(c);
                                   }}
-                                  className="w-full border rounded-xl pl-3 pr-20 py-3 text-base sm:text-sm font-medium bg-white border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none"
+                                  className="w-full border rounded-xl pl-3 pr-3 py-3 text-base sm:text-sm font-medium bg-white border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none"
                                 >
                                   <option value="">-- Select Doctor --</option>
                                   {contactDoctors.length > 0 && (
@@ -6904,7 +7205,7 @@ const handleSavePrescription = async () => {
                         labTotal: 0, medicineTotal: 0,
                         referralCommission: formData.referralCommission,
                         discount: formData.discount, discountType: formData.discountType,
-                        partialAmount: formData.partialAmount,
+                        partialAmount: formData.paymentType ? formData.partialAmount : 0,
                         offerAmount: appliedOffer?.offerAmount || 0,
                       });
                       const baseInp = "w-full h-11 rounded-xl border px-3.5 text-sm font-medium transition-all focus:outline-none";
@@ -6928,6 +7229,25 @@ const handleSavePrescription = async () => {
                             <h4 className="text-sm font-bold text-slate-800 leading-tight">Payment Details</h4>
                           </div>
 
+                          {/* ✅ Validity note: free revisit (consultation validity active) */}
+                          {consultFree && consultFree.free && consultFree.doctorId === formData.doctorId && (() => {
+                            const fmtD = (v) => String(v || "").split("-").reverse().join("/");
+                            return (
+                              <div className="mb-4 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                                <span className="mt-0.5 w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0"><FiCheckCircle className="w-4 h-4" /></span>
+                                <div className="text-xs leading-relaxed text-emerald-900">
+                                  <p className="font-bold text-sm m-0 text-emerald-800">Consultation validity is active</p>
+                                  <p className="m-0 mt-0.5">
+                                    This patient already has a valid consultation
+                                    {consultFree.paidDoctor ? <> with <span className="font-bold">{consultFree.paidDoctor}</span></> : null}
+                                    {consultFree.paidOn ? <> (paid on <span className="font-bold">{fmtD(consultFree.paidOn)}</span>)</> : null}, valid until <span className="font-bold">{fmtD(consultFree.validUntil)}</span>.
+                                    This visit will be booked as a follow-up review with a consultation fee of <span className="font-bold">₹0</span>.
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })()}
+
                           <div className="grid grid-cols-1 gap-4">
                             {/* ───── TOP (full row) : PAYMENT FIELDS ───── */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -6940,6 +7260,7 @@ const handleSavePrescription = async () => {
                                     name="partialAmount"
                                     value={formData.partialAmount}
                                     onChange={(e) => {
+                                      partialTouchedRef.current = true;
                                       handleInputChange(e);
                                       const val = Number(e.target.value);
                                       if (val > fin.finalPayable && fin.finalPayable > 0) {
@@ -7407,7 +7728,7 @@ const handleSavePrescription = async () => {
         )}
 
         {/* TABLE */}
-        <div className="emp-dash__card">
+        <div className="emp-dash__card lg:sticky lg:top-[56px] lg:z-30 lg:!bg-white -mx-2 sm:-mx-4 lg:-mx-6 !rounded-none">
           {loading ? (
             <div className="py-12 text-center"><FiRefreshCw className="w-8 h-8 text-blue-600 animate-spin mx-auto mb-3" /><p className="text-sm text-gray-500">Loading patient records...</p></div>
           ) : filteredPatients.length === 0 ? (
@@ -7418,436 +7739,864 @@ const handleSavePrescription = async () => {
               {hasActiveFilters ? (
                 <button onClick={clearFilters} className="px-4 py-2 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg">Clear Filters</button>
               ) : (
-                <button style={{ display: "none" }} onClick={handleAddNewPatient} className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg inline-flex items-center gap-1.5"><FiPlus className="w-3.5 h-3.5" /> Add Patient</button>
+                <button style={{ display: "none" }} onClick={handleAddNewPatient} className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg inline-flex items-center gap-1.5"><FiPlus className="w-3.5 h-3.5" /> Add Customer</button>
               )}
             </div>
           ) : (
             <>
               {/* ✅ Table ka apna vertical + horizontal scroll: neeche jaye bina right scroll, header sticky */}
-              <div className="hidden lg:block overflow-auto max-h-[calc(100vh-230px)]">
-                <table className="emp-dash__table op-compact-table [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-gray-50">
-                  <thead>
-                    <tr>
-                      <th style={{ width: "35px", textAlign: "center" }}>#</th>
-                      <th style={{ minWidth: "110px", textAlign: "center" }}>PID</th>
-                      <th style={{ minWidth: "90px", textAlign: "center" }}>Created At</th>
-                      <th style={{ minWidth: "180px" }}>Patient</th>
-                      <th style={{ minWidth: "170px" }}>Doctor / Date</th>
-                      <th style={{ textAlign: "center", minWidth: "140px" }}>B Type / Status</th>
-                      <th style={{ textAlign: "center", minWidth: "150px" }}>Amount</th>
-                      <th style={{ textAlign: "center" }}>Total</th>
-                      <th style={{ textAlign: "center" }}>Disc.</th>
-                      <th style={{ textAlign: "center" }}>DUE</th>
-                      <th style={{ textAlign: "center" }}>Paid</th>
-                      <th style={{ textAlign: "center", minWidth: "110px" }}>P Type</th>
-                      <th style={{ textAlign: "center", minWidth: "130px" }}>P Status</th>
-                      <th style={{ textAlign: "center", minWidth: "150px" }}>Referred By</th>
-                      <th style={{ textAlign: "center", minWidth: "120px" }}>Booked By</th> {/* ✅ NEW */}
-                      {!isDoctorUser && <th style={{ textAlign: "center", minWidth: "70px" }}>BILL</th>}
-                      <th style={{ textAlign: "center", minWidth: "70px" }}>Vitals</th>
-                      <th className="px-2 py-2 text-center text-[10px] font-bold text-gray-600 uppercase tracking-wider whitespace-nowrap">
-                        <FaFilePdf className="inline w-3 h-3 mr-1 text-purple-500" />
-                        Prescription
-                      </th>
-                      <th style={{ textAlign: "right" }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {currentPatients.map((patient, idx) => {
-                      const matchingBooking = getMatchingBooking(patient);
-                      const consultationPaymentStatus = getConsultationPaymentStatus(patient);
-                      const bookingStatus = getBookingStatus(patient);
-                      const appointmentDate = getAppointmentDate(patient);
-                      const slotTiming = getSlotTiming(patient);
-                      const statusColors = getStatusColors(bookingStatus);
-                      const referredByCustomer = matchingBooking?.referredByCustomer || patient.referredByCustomer || "";
-                      const referredByDoctor = matchingBooking?.referredByDoctor || patient.referredByDoctor || "";
-                      const createdAt = matchingBooking?.createdAt || matchingBooking?.bookedAt || patient.createdAt;
-                      const paidInfo = isDoctorUser ? getClinicOnlyPaidInfo(matchingBooking) : getBookingPaidInfo(matchingBooking);
-                      const amountBreakdown = getAmountBreakdown(matchingBooking);
-                      const catStatuses = getCategoryStatuses(matchingBooking);
-                      const isActive = getPatientActiveStatus(patient);
-                      const isToggling = togglingStatus === patient._id;
-                      const discountAmount = (Number(matchingBooking?.discount) || 0) + bookingItemDiscountTotal(matchingBooking);
-                      const catDiscounts = getCategoryDiscounts(matchingBooking);
-                      const bookingTypeInfo = getBookingType(matchingBooking);
-                      const BookingTypeIcon = bookingTypeInfo.icon;
+              <div ref={tableScrollRef} style={tableMaxH ? { maxHeight: `${tableMaxH}px` } : undefined} className="hidden lg:block overflow-auto max-h-[calc(100vh-160px)] !p-0">
+                {viewMode === "latest" ? (
+                  <table className="emp-dash__table op-compact-table op-latest-table !w-full !mt-0 !border-spacing-y-0 [&_thead_th]:relative [&_thead_th]:before:content-[''] [&_thead_th]:before:absolute [&_thead_th]:before:left-0 [&_thead_th]:before:right-0 [&_thead_th]:before:-top-8 [&_thead_th]:before:h-8 [&_thead_th]:before:bg-[#f9fafb] [&_thead_th]:before:pointer-events-none [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-30 [&_thead]:!bg-[#f9fafb] [&_thead_tr]:!bg-[#f9fafb] [&_thead_th]:!bg-[#f9fafb] [&_thead_th]:![background-image:none] [&_thead_th]:!opacity-100 [&_thead]:shadow-[0_1px_0_0_rgb(229,231,235)] [&_tbody_td]:border-b [&_tbody_td]:border-slate-200">
+                    <thead>
+                      <tr>
+                        <th style={{ width: "45px", textAlign: "center", paddingLeft: "16px" }}>#</th>
+                        <th style={{ minWidth: "110px", textAlign: "center" }}>PID</th>
+                        <th style={{ minWidth: "90px", textAlign: "center" }}>Reg. Time</th>
+                        <th style={{ minWidth: "150px" }}>Customer</th>
+                        <th style={{ minWidth: "70px", textAlign: "center" }}>Age/Gen</th>
+                        <th style={{ minWidth: "110px" }}>Phone</th>
+                        <th style={{ minWidth: "150px" }}>Doctor</th>
+                        <th style={{ textAlign: "center", minWidth: "100px" }}>B Type / Status</th>
+                        <th style={{ textAlign: "center", whiteSpace: "nowrap" }}>P Total</th>
+                        <th style={{ textAlign: "center" }}>DUE</th>
+                        <th style={{ textAlign: "center" }}>Paid</th>
+                        <th style={{ textAlign: "center", minWidth: "90px" }}>Referred By</th>
+                        <th style={{ textAlign: "center", minWidth: "150px" }}>Quick</th>
+                        <th style={{ textAlign: "center", minWidth: "100px" }}>Booked By</th>
+                        <th style={{ textAlign: "right" }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {currentPatients.map((patient, idx) => {
+                        const matchingBooking = getMatchingBooking(patient);
+                        const consultationPaymentStatus = getConsultationPaymentStatus(patient);
+                        const bookingStatus = getBookingStatus(patient);
+                        const appointmentDate = getAppointmentDate(patient);
+                        const slotTiming = getSlotTiming(patient);
+                        const statusColors = getStatusColors(bookingStatus);
+                        const referredByCustomer = matchingBooking?.referredByCustomer || patient.referredByCustomer || "";
+                        const referredByDoctor = matchingBooking?.referredByDoctor || patient.referredByDoctor || "";
+                        const createdAt = matchingBooking?.createdAt || matchingBooking?.bookedAt || patient.createdAt;
+                        const paidInfo = isDoctorUser ? getClinicOnlyPaidInfo(matchingBooking) : getBookingPaidInfo(matchingBooking);
+                        const amountBreakdown = getAmountBreakdown(matchingBooking);
+                        const catStatuses = getCategoryStatuses(matchingBooking);
+                        const isActive = getPatientActiveStatus(patient);
+                        const isToggling = togglingStatus === patient._id;
+                        const discountAmount = (Number(matchingBooking?.discount) || 0) + bookingItemDiscountTotal(matchingBooking);
+                        const catDiscounts = getCategoryDiscounts(matchingBooking);
+                        const bookingTypeInfo = getBookingType(matchingBooking);
+                        const BookingTypeIcon = bookingTypeInfo.icon;
 
-                      const clinicModeDisplay = matchingBooking ? getCategoryPaymentModeDisplay(matchingBooking, "clinic") : "";
-                      const labModeDisplay = matchingBooking ? getCategoryPaymentModeDisplay(matchingBooking, "lab") : "";
-                      const pharmacyModeDisplay = matchingBooking ? getCategoryPaymentModeDisplay(matchingBooking, "pharmacy") : "";
+                        const clinicModeDisplay = matchingBooking ? getCategoryPaymentModeDisplay(matchingBooking, "clinic") : "";
+                        const labModeDisplay = matchingBooking ? getCategoryPaymentModeDisplay(matchingBooking, "lab") : "";
+                        const pharmacyModeDisplay = matchingBooking ? getCategoryPaymentModeDisplay(matchingBooking, "pharmacy") : "";
 
-                      return (
-                        <tr key={patient._id} className="hover:bg-blue-50/40">
-                          <td className="px-2 py-3 text-center text-slate-500 text-[11px]">{indexOfFirstItem + idx + 1}</td>
+                        const isRowOpen = !!expandedRows[patient._id];
 
-                          {/* ✅ PID */}
-                          <td className="px-3 py-3 text-center whitespace-nowrap">
-                            {matchingBooking?.customPID ? (
-                              <span className="inline-block text-[10px] font-bold font-mono text-slate-700 bg-slate-100 border border-slate-300 px-2 py-1 rounded">
-                                {matchingBooking.customPID}
-                              </span>
-                            ) : (
-                              <span className="text-[10px] text-gray-400 italic">—</span>
-                            )}
-                          </td>
+                        return (
+                          <React.Fragment key={patient._id}>
+                            <tr className={`cursor-pointer ${isRowOpen ? "[&>td]:!bg-[#e8e8e8] [&>td]:!border-b-0" : "hover:bg-blue-50/40"}`} onClick={() => toggleRowExpand(patient._id)}>
+                              <td className="pl-4 pr-2 py-1.5 text-center text-slate-500 text-[11px]">{indexOfFirstItem + idx + 1}</td>
 
-                          {/* ✅ Created At — PID ke baad */}
-                          <td className="px-3 py-3 text-center whitespace-nowrap">
-                            <div className="text-[10px] font-semibold text-slate-700">{formatDateToDDMMYYYY(createdAt)}</div>
-                            <div className="text-[10px] font-semibold text-gray-600 mt-0.5">{createdAt ? new Date(createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }) : "N/A"}</div>
-                          </td>
+                              {/* ✅ PID */}
+                              <td className="px-3 py-1.5 text-center whitespace-nowrap">
+                                {matchingBooking?.customPID ? (
+                                  <span className="inline-block text-[11px] font-bold font-mono text-slate-700">
+                                    {matchingBooking.customPID}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-gray-400 italic">—</span>
+                                )}
+                              </td>
 
-                          {/* ✅ Patient */}
-                          <td className="px-3 py-3">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white font-bold flex items-center justify-center text-[10px] flex-shrink-0">
-                                {patient.name ? patient.name.charAt(0).toUpperCase() : "P"}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="font-semibold text-slate-800 text-xs whitespace-normal break-words leading-tight min-w-[140px]">
+                              {/* Reg. Time (date expand karne par dikhti hai) */}
+                              <td className="px-3 py-1.5 text-center whitespace-nowrap">
+                                <div className="text-[12px] font-semibold text-gray-600">{createdAt ? new Date(createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }) : "N/A"}</div>
+                              </td>
+
+                              {/* Customer (name + age/gender) */}
+                              <td className="px-3 py-1.5">
+                                <div className="font-semibold text-slate-800 text-[12px] truncate w-[130px]" title={`${patient.title || ""} ${patient.name || "N/A"}`.trim()}>
                                   {patient.title || ""} {patient.name || "N/A"}
                                 </div>
-                                <div className="text-[12px] text-gray-600 font-semibold">{patient.age || "N/A"} yrs · {patient.gender || "N/A"}</div>
+                              </td>
+
+                              {/* Age / Gender */}
+                              <td className="px-2 py-1.5 text-center whitespace-nowrap">
+                                <span className="text-[12px] text-gray-600 font-semibold">{patient.age ? `${patient.age}Y` : "N/A"}/{({ male: "M", female: "F", other: "O" })[String(patient.gender || "").trim().toLowerCase()] || "—"}</span>
+                              </td>
+
+                              {/* Phone + copy */}
+                              <td className="px-3 py-1.5 whitespace-nowrap">
                                 <div className="text-[12px] text-gray-600 font-semibold flex items-center gap-1.5">
-                                  <FaPhoneAlt className="text-[10px] text-gray-500" />
                                   <span>{patient.phone || "N/A"}</span>
                                   {patient.phone && (
                                     <button
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleCopyPhone(patient.phone);
-                                      }}
+                                      onClick={(e) => { e.stopPropagation(); handleCopyPhone(patient.phone); }}
                                       className="text-[9px] bg-gray-100 hover:bg-gray-200 text-gray-600 font-bold px-1.5 py-0.5 rounded border border-gray-300 transition-colors ml-1"
                                       title="Copy Number"
                                     >
-                                      Copy
+                                      <FiCopy className="w-3.5 h-3.5" />
                                     </button>
                                   )}
                                 </div>
-                              </div>
-                            </div>
-                          </td>
+                              </td>
 
-                          {/* Doctor / Date */}
-                          <td className="px-3 py-3">
-                            <div className="flex flex-col gap-0.5 min-w-[150px]">
-                              <div className="text-xs font-semibold text-purple-800 truncate max-w-[140px]">{matchingBooking?.doctorName || "N/A"}</div>
-                              <div className="text-[10px] font-semibold text-slate-700">{formatDateToDDMMYYYY(appointmentDate)}</div>
-                              {slotTiming !== "-" && (<div className="text-[9px] text-blue-700 font-semibold">{slotTiming}</div>)}
-                            </div>
-                          </td>
+                              {/* Doctor (appt date + slot expand me) */}
+                              <td className="px-3 py-1.5" title={matchingBooking?.doctorName || ""}>
+                                <div className="text-[12px] font-semibold text-purple-800 truncate w-[140px]" title={matchingBooking?.doctorName || "N/A"}>{matchingBooking?.doctorName || "N/A"}</div>
+                              </td>
 
-                          {/* B Type / Status */}
-                          <td className="px-3 py-3 text-center" style={{ minWidth: "140px" }}>
-                            {matchingBooking ? (
-                              <div className="flex flex-col items-center gap-1">
-                                <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border ${bookingTypeInfo.color}`}>
-                                  <BookingTypeIcon className="w-2.5 h-2.5" /> {bookingTypeInfo.label}
-                                </span>
-                                {bookingStatus !== "No Booking" ? (
-                                  <button onClick={(e) => { e.stopPropagation(); setStatusModalBooking(matchingBooking); setShowStatusModal(true); }} className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border ${statusColors.bg} ${statusColors.text} ${statusColors.border} hover:opacity-80 transition-all cursor-pointer shadow-sm`} title="Change Booking Status">
-                                    <FaCheckCircle className="w-2.5 h-2.5" /> {bookingStatus} <FiChevronDown className="w-3 h-3" />
-                                  </button>
-                                ) : (<span className="text-[10px] text-gray-400 italic">No Booking</span>)}
-                              </div>
-                            ) : (<span className="text-[10px] text-gray-400 italic">N/A</span>)}
-                          </td>
+                              {/* B Type / Status */}
+                              <td className="px-2 py-1.5 text-center" style={{ minWidth: "100px" }}>
+                                {matchingBooking ? (
+                                  <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+                                    <span className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border ${bookingTypeInfo.color}`}>
+                                      {({ "N-Walkin": "N-W", "R-Walkin": "R-W" })[bookingTypeInfo.label] || bookingTypeInfo.label}
+                                    </span>
+                                    <span className="text-[10px] font-bold text-slate-400">/</span>
+                                    {bookingStatus !== "No Booking" ? (
+                                      <button type="button" onClick={(e) => { e.stopPropagation(); setStatusModalBooking(matchingBooking); setShowStatusModal(true); }} title="Click to change status" className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border ${statusColors.bg} ${statusColors.text} ${statusColors.border}` + " cursor-pointer hover:ring-2 hover:ring-blue-300"}>
+                                        {STATUS_SHORT[String(bookingStatus).toLowerCase()] || bookingStatus}
+                                      </button>
+                                    ) : (<span className="text-[10px] text-gray-400 italic">No Booking</span>)}
+                                  </div>
+                                ) : (<span className="text-[10px] text-gray-400 italic">N/A</span>)}
+                              </td>
 
-                          {/* Amount */}
-                          <td className="px-3 py-3" style={{ minWidth: "150px" }}>
-                            <div className="flex flex-col gap-1">
-                              <div className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-blue-200 bg-blue-50 text-blue-700 text-[10px]">
-                                <span className="font-semibold whitespace-nowrap flex items-center gap-1"><FaClinicMedical className="text-[9px]" /> Clinic:</span>
-                                <span className="font-bold whitespace-nowrap flex items-center gap-1">
-                                  ₹{Math.round(Number(amountBreakdown?.clinic) || 0)}
-                                  <button onClick={(e) => { e.stopPropagation(); if (matchingBooking) openClinicServicesModal(matchingBooking); }} className="p-0.5 rounded hover:bg-blue-100" title="Add / Edit Services">
-                                    <FaPlus className="w-2.5 h-2.5 text-blue-600" />
-                                  </button>
-                                </span>
-                              </div>
-                              {!isDoctorUser && (<>
-                                <div className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-purple-200 bg-purple-50 text-purple-700 text-[10px]">
-                                  <span className="font-semibold whitespace-nowrap flex items-center gap-1"><FaFlask className="text-[9px]" /> Lab:</span>
-                                  <span className="font-bold whitespace-nowrap flex items-center gap-1">
-                                    ₹{Math.round(Number(amountBreakdown?.lab) || 0)}
-                                    <button onClick={(e) => { e.stopPropagation(); if (matchingBooking) openLabItemsModal(matchingBooking); }} className="p-0.5 rounded hover:bg-purple-100" title="Add / Edit Lab Items">
-                                      <FaPlus className="w-2.5 h-2.5 text-purple-600" />
-                                    </button>
-                                  </span>
+                              {/* Total */}
+                              <td className="px-3 py-1.5 text-center whitespace-nowrap"><span className="text-[12px] font-bold text-slate-800">₹{Math.round(paidInfo.final)}</span></td>
+
+                              {/* DUE */}
+                              <td className="px-3 py-1.5 text-center whitespace-nowrap"><span className={`text-[12px] font-bold ${paidInfo.balance > 0 ? "text-red-600" : "text-gray-400"}`}>₹{Math.round(paidInfo.balance)}</span></td>
+
+                              {/* Paid */}
+                              <td className="px-3 py-1.5 text-center whitespace-nowrap"><span className="text-[12px] font-bold text-emerald-700">₹{Math.round(paidInfo.paid)}</span></td>
+
+                              {/* Referred By */}
+                              <td className="px-3 py-1.5" title={[referredByCustomer && `Customer: ${referredByCustomer}`, referredByDoctor && `Doctor: ${referredByDoctor}`].filter(Boolean).join(" | ")}>
+                                <div className="flex flex-col items-center text-center gap-1 min-w-[120px]">
+                                  {referredByCustomer ? (
+                                    <div onClick={(e) => { e.stopPropagation(); handleRoleBasedNavigate("/referral-management"); }} className="flex items-center gap-1 text-[10px] font-medium text-blue-700  cursor-pointer hover:bg-blue-100 transition-colors" title="Go to Referral Management">
+                                      <FaUserFriends className="text-[8px] flex-shrink-0" />
+                                      <span className="truncate max-w-[90px]">{referredByCustomer}</span>
+                                    </div>
+                                  ) : (referredByDoctor ? null : <span className="text-[9px] text-gray-400 italic">No Cus/Doc</span>)}
+                                  {(referredByDoctor && !referredByCustomer) ? (
+                                    <div onClick={(e) => { e.stopPropagation(); handleRoleBasedNavigate("/referral-management"); }} className="flex items-center gap-1 text-[10px] font-medium text-indigo-700  cursor-pointer hover:bg-indigo-100 transition-colors" title="Go to Referral Management">
+                                      <FaUserMdIcon className="text-[8px] flex-shrink-0" />
+                                      <span className="truncate max-w-[90px]">{referredByDoctor}</span>
+                                    </div>
+                                  ) : null}
                                 </div>
-                                <div className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-green-200 bg-green-50 text-green-700 text-[10px]">
-                                  <span className="font-semibold whitespace-nowrap flex items-center gap-1"><FaPills className="text-[9px]" /> Pharmacy:</span>
-                                  <span className="font-bold whitespace-nowrap flex items-center gap-1">
-                                    ₹{Math.round(Number(amountBreakdown?.pharmacy) || 0)}
-                                    <button onClick={(e) => { e.stopPropagation(); if (matchingBooking) openPharmacyItemsModal(matchingBooking); }} className="p-0.5 rounded hover:bg-green-100" title="Add / Edit Pharmacy Items">
-                                      <FaPlus className="w-2.5 h-2.5 text-green-600" />
+                              </td>
+
+                              {/* ✅ QUICK — Vitals + Rx (Prescription) + Bill, ek hi column me */}
+                              <td className="px-2 py-1.5 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                <div className="inline-flex flex-row items-center justify-center gap-1">
+                                  {/* Vitals */}
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); if (matchingBooking) openVitalsModal(matchingBooking); }}
+                                    title={
+                                      matchingBooking
+                                        ? ([
+                                          matchingBooking.vitalsTemp && `Temp: ${matchingBooking.vitalsTemp}°F`,
+                                          matchingBooking.vitalsBp && `BP: ${matchingBooking.vitalsBp} mmHg`,
+                                          matchingBooking.vitalsPr && `Pulse: ${matchingBooking.vitalsPr} bpm`,
+                                          matchingBooking.vitalsWeight && `Weight: ${matchingBooking.vitalsWeight} Kg`,
+                                          matchingBooking.vitalsGlucose && `Glucose: ${matchingBooking.vitalsGlucose} mg/dl`,
+                                        ].filter(Boolean).join(' • ') || 'No vitals recorded — Click to add')
+                                        : 'View Vitals'
+                                    }
+                                    className="inline-flex flex-col items-center justify-center gap-0.5 w-9 h-9 rounded-lg bg-pink-50 hover:bg-pink-100 border border-pink-200 text-pink-700 transition-all"
+                                  >
+                                    <FaHeartbeat className="w-3.5 h-3.5" />
+                                    <div className="flex gap-0.5">
+                                      {[
+                                        matchingBooking?.vitalsTemp,
+                                        matchingBooking?.vitalsBp,
+                                        matchingBooking?.vitalsPr,
+                                        matchingBooking?.vitalsWeight,
+                                        matchingBooking?.vitalsGlucose,
+                                      ].map((v, i) => (
+                                        <span key={i} className={`w-1 h-1 rounded-full ${v ? 'bg-pink-600' : 'bg-gray-300'}`} />
+                                      ))}
+                                    </div>
+                                  </button>
+
+                                  {/* Rx — sirf Doctor Consultation booking me */}
+                                  {hasDoctorConsultation(matchingBooking || patient) && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => { e.stopPropagation(); if (matchingBooking) openPrescriptionModal(matchingBooking); }}
+                                      title="Prescription"
+                                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 transition-all"
+                                    >
+                                      <FaPrescription className="w-4 h-4" />
                                     </button>
-                                  </span>
-                                </div>
-                              </>)}
-                            </div>
-                          </td>
+                                  )}
 
-                          {/* Total */}
-                          <td className="px-3 py-3 text-center whitespace-nowrap"><span className="text-xs font-bold text-slate-800">₹{Math.round(paidInfo.final)}</span></td>
-
-                          {/* Disc */}
-                          <td className="px-3 py-3" style={{ minWidth: "110px" }}>
-                            <div className="flex flex-col gap-1">
-                              {[
-                                { key: "clinic", cls: "border-blue-200 bg-blue-50" },
-                                ...(!isDoctorUser ? [{ key: "lab", cls: "border-purple-200 bg-purple-50" }, { key: "pharmacy", cls: "border-green-200 bg-green-50" }] : []),
-                              ].map(({ key, cls }) => {
-                                const d = catDiscounts[key];
-                                return (
-                                  <div key={key} className={`flex items-center justify-center gap-1 px-2 py-1 rounded border text-[10px] ${cls}`}>
-                                    {d.amt > 0 ? (
-                                      <span className="font-bold text-red-600 whitespace-nowrap" title={d.label ? `Discount type: ${d.label}` : "Discount"}>
-                                        − ₹{fmtDiscAmt(d.amt)}{d.label ? <span className="ml-1 font-semibold text-red-500/80">({d.label})</span> : null}
-                                      </span>
+                                  {/* Upload Prescription (Rx column se yahan shift) */}
+                                  {hasDoctorConsultation(matchingBooking || patient) && (() => {
+                                    const prescUrl = getPrescriptionUrl(patient);
+                                    return prescUrl ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => openPrescriptionUploadModal(patient)} // ✅ patient pass karo
+                                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                                        title="View / Re-upload Prescription"
+                                      >
+                                        <FaCloudUploadAlt className="w-4 h-4" />
+                                      </button>
                                     ) : (
-                                      <span className="text-[10px] text-gray-400">—</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => openPrescriptionUploadModal(patient)} // ✅ patient pass karo
+                                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 transition-colors"
+                                        title="Upload Prescription"
+                                      >
+                                        <FaCloudUploadAlt className="w-4 h-4" />
+                                      </button>
+                                    );
+                                  })()}
+
+                                  {/* Bill */}
+                                  {!isDoctorUser && (
+                                    <button
+                                      onClick={(e) => { e.stopPropagation(); if (matchingBooking) openBillingModal(matchingBooking); }}
+                                      disabled={invoiceLoading === matchingBooking?._id}
+                                      title={matchingBooking?.invoiceUrl ? "View Invoice" : "Generate Bill"}
+                                      className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-all disabled:opacity-50 ${matchingBooking?.invoiceUrl ? "bg-blue-100 text-blue-700 hover:bg-blue-200" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
+                                    >
+                                      {invoiceLoading === matchingBooking?._id ? (
+                                        <FiRefreshCw className="w-4 h-4 animate-spin" />
+                                      ) : (
+                                        <FaPrint className="w-3.5 h-3.5" />
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+
+
+                              {/* ✅ NEW — Added By */}
+                              <td className="px-3 py-1.5 text-center whitespace-nowrap" title={matchingBooking?.addedBy?.name || ""}>
+                                {matchingBooking?.addedBy ? (
+                                  <div className="flex flex-col items-center gap-0.5">
+                                    <span className="text-[11px] font-bold text-slate-700 truncate max-w-[100px]" title={matchingBooking.addedBy.name}>
+                                      {matchingBooking.addedBy.name || "N/A"}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-[10px] text-gray-400 italic">—</span>
+                                )}
+                              </td>
+
+                              {/* Actions */}
+
+                              {/* Actions */}
+                              <td className="px-3 py-1.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                <div className="relative inline-block action-dropdown">
+                                  <button onClick={(e) => toggleActionMenu(e, patient._id)} className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors" title="Actions">
+                                    <FiMoreVertical className="w-4 h-4" />
+                                  </button>
+                                  {openActionDropdown === patient._id && (
+                                    <div className="fixed z-[9999] bg-white rounded-xl shadow-2xl border border-gray-200 py-2 min-w-[170px] overflow-y-auto" style={{ top: actionMenuPos.top ?? "auto", bottom: actionMenuPos.bottom ?? "auto", right: actionMenuPos.right, maxHeight: actionMenuPos.maxHeight }} onClick={(e) => e.stopPropagation()}>
+                                      <div className="px-3 pb-2 mb-1 border-b border-gray-100">
+                                        <div className="text-[11px] font-bold text-slate-800 truncate">{patient.title || ""} {patient.name || "N/A"}</div>
+                                        <div className="text-[9px] text-gray-400">{patient.phone || ""}</div>
+                                      </div>
+                                      <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); handleRowClick(patient); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 transition-colors"><FiEye className="w-3.5 h-3.5" /> View</button>
+                                      <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); handleEdit(patient, matchingBooking); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 transition-colors"><FiEdit2 className="w-3.5 h-3.5" /> Edit</button>
+                                      {matchingBooking && (
+                                        <>
+                                          {hasDoctorConsultation(matchingBooking || patient) && <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); openPrescriptionModal(matchingBooking); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-teal-700 hover:bg-teal-50 transition-colors"><FaPrescription className="w-3.5 h-3.5" /> Prescription</button>}
+                                          <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); openVitalsModal(matchingBooking); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-pink-700 hover:bg-pink-50 transition-colors"><FaHeartbeat className="w-3.5 h-3.5" /> Vitals</button>
+                                          {!isDoctorUser && <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); openBillingModal(matchingBooking); }} disabled={invoiceLoading === matchingBooking._id} className={`w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold transition-colors disabled:opacity-50 ${matchingBooking?.invoiceUrl ? "text-blue-700 hover:bg-blue-50" : "text-emerald-700 hover:bg-emerald-50"}`}>
+                                            {invoiceLoading === matchingBooking._id ? (<FiRefreshCw className="w-3.5 h-3.5 animate-spin" />) : (<FaFileInvoiceDollar className="w-3.5 h-3.5" />)}
+                                            {matchingBooking?.invoiceUrl ? "View Invoice" : "Generate Bill"}
+                                          </button>}
+                                          {isAdmin && <div className="border-t border-gray-100 mt-1 pt-1">
+                                            <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); handleToggleActiveStatus(patient); }} disabled={isToggling} className={`w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold transition-colors disabled:opacity-50 ${isActive ? "text-emerald-700 hover:bg-emerald-50" : "text-gray-600 hover:bg-gray-50"}`}>
+                                              {isToggling ? (<FiRefreshCw className="w-3.5 h-3.5 animate-spin" />) : isActive ? (<FaToggleOn className="w-4 h-4 text-emerald-600" />) : (<FaToggleOff className="w-4 h-4 text-gray-500" />)}
+                                              {isActive ? "Mark Inactive" : "Mark Active"}
+                                            </button>
+                                          </div>}
+                                        </>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+
+                            {/* ✅ Expanded: left = dates/slot, center = Payment / Disc. / P Type / P Status (classic jaisa), right = Booked By / Referred By */}
+                            {isRowOpen && (() => {
+                              const xCats = isDoctorUser ? ["clinic"] : ["clinic", "lab", "pharmacy"];
+                              const META = {
+                                clinic: { Icon: FaClinicMedical, label: "Clinic", title: "Add / Edit Services", open: openClinicServicesModal, box: "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100", plus: "text-blue-600", tint: "border-blue-200 bg-blue-50", mode: clinicModeDisplay },
+                                lab: { Icon: FaFlask, label: "Lab", title: "Add / Edit Lab Items", open: openLabItemsModal, box: "border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100", plus: "text-purple-600", tint: "border-purple-200 bg-purple-50", mode: labModeDisplay },
+                                pharmacy: { Icon: FaPills, label: "Pharmacy", title: "Add / Edit Pharmacy Items", open: openPharmacyItemsModal, box: "border-green-200 bg-green-50 text-green-700 hover:bg-green-100", plus: "text-green-600", tint: "border-green-200 bg-green-50", mode: pharmacyModeDisplay },
+                              };
+                              const colHead = "text-center text-[12px] op-semi text-gray-600 mb-1";
+                              return (
+                                <tr>
+                                  {/* # + PID (khali) */}
+                                  <td colSpan={2} className="!bg-[#e8e8e8]"></td>
+
+                                  {/* Reg. Time ke neeche: Reg. Date */}
+                                  <td className="px-3 pt-0 pb-1.5 text-center whitespace-nowrap !bg-[#e8e8e8] align-middle">
+                                    <span className="op-semi text-slate-800 text-[12px]">{formatDateToDDMMYYYY(createdAt) || "N/A"}</span>
+                                  </td>
+
+                                  {/* Customer .. B Type: Appt. Date / Slot + Payment / Disc. / P Type / P Status */}
+                                  <td colSpan={5} className="px-3 pt-0 pb-1.5 !bg-[#e8e8e8]">
+                                    <div className="flex flex-wrap items-center justify-center gap-8">
+                                      <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
+                                        <span className="text-gray-500">Appt. Date</span><span className="op-semi text-slate-800">{formatDateToDDMMYYYY(appointmentDate) || "N/A"}</span>
+                                        <span className="text-gray-500">Slot</span><span className="op-semi text-blue-700 whitespace-nowrap">{slotTiming !== "-" ? String(slotTiming).split(/\s*[-–]\s*/)[0] : "N/A"}</span>
+                                      </div>
+                                      {/* CENTER — classic table jaisa Payment / Disc. / P Type / P Status */}
+                                      <div className="px-4 py-2 flex items-start justify-center gap-5">
+                                        <div>
+                                          <div className={colHead}>Bill Amount</div>
+                                          <div className="flex flex-col gap-1">
+                                            {xCats.map((cat) => {
+                                              const m = META[cat]; const I = m.Icon;
+                                              return (
+                                                <div key={cat} role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); if (matchingBooking) m.open(matchingBooking); }} className={`flex items-center justify-between gap-2 px-2 py-0.5 rounded border ${m.box} text-[10px] min-w-[125px] cursor-pointer transition-colors select-none`}>
+                                                  <span className="font-semibold whitespace-nowrap flex items-center gap-1"><I className="text-[9px]" /> {m.label}:</span>
+                                                  <span className="font-bold whitespace-nowrap flex items-center gap-1">
+                                                    ₹{Math.round(Number(amountBreakdown?.[cat]) || 0)}
+                                                    <button onClick={(e) => { e.stopPropagation(); if (matchingBooking) m.open(matchingBooking); }} className="p-0.5 rounded" title={m.title}>
+                                                      <FaPlus className={`w-2.5 h-2.5 ${m.plus}`} />
+                                                    </button>
+                                                  </span>
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+
+                                        <div>
+                                          <div className={colHead}>Disc.</div>
+                                          <div className="flex flex-col gap-1">
+                                            {xCats.map((cat) => {
+                                              const d = catDiscounts[cat];
+                                              return (
+                                                <div key={cat} className={`flex items-center justify-center gap-1 px-2 py-0.5 rounded border text-[10px] min-w-[78px] ${META[cat].tint}`}>
+                                                  {d && d.amt > 0 ? (
+                                                    <span className="font-bold text-red-600 whitespace-nowrap" title={d.label ? `Discount type: ${d.label}` : "Discount"}>
+                                                      ₹{fmtDiscAmt(d.amt)}{d.label ? <span className="ml-1 font-semibold text-red-500/80">({d.label})</span> : null}
+                                                    </span>
+                                                  ) : (<span className="text-[10px] text-gray-400">—</span>)}
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+
+                                        <div className="op-semi">
+                                          <div className={colHead}>Payment Type</div>
+                                          <div className="flex flex-col gap-1">
+                                            {xCats.map((cat) => (
+                                              <div key={cat} className={`flex items-center justify-center gap-1 px-2 py-0.5 rounded border text-[10px] min-w-[105px] ${META[cat].tint}`}>
+                                                {matchingBooking && META[cat].mode ? (
+                                                  <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase text-slate-700">{META[cat].mode}</span>
+                                                ) : (
+                                                  <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase text-gray-400">— N/A</span>
+                                                )}
+                                              </div>
+                                            ))}
+                                          </div>
+                                        </div>
+
+                                        <div className="op-semi">
+                                          <div className={colHead}>Payment Status</div>
+                                          <div className="flex flex-col gap-1">
+                                            {xCats.map((cat) => {
+                                              const catStatus = catStatuses[cat] || "Due";
+                                              const catColors = getPaymentStatusColors(catStatus);
+                                              const StatusIcon = catColors.icon;
+                                              return (
+                                                <div key={cat} className={`flex items-center justify-center gap-1 px-2 py-0.5 rounded border text-[10px] min-w-[78px] ${META[cat].tint}`}>
+                                                  {!matchingBooking || catStatus === "Empty" ? (
+                                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase text-gray-400 cursor-default">— N/A</span>
+                                                  ) : catStatus === "Paid" ? (
+                                                    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase text-emerald-700 cursor-default"><FaCheckCircle className="w-2.5 h-2.5 text-emerald-600" /> Paid</span>
+                                                  ) : (
+                                                    <span onClick={(e) => e.stopPropagation()} className={`inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase cursor-default ${catColors.text}`}><StatusIcon className={`w-2.5 h-2.5 ${catColors.iconColor}`} /> {catStatus}</span>
+                                                  )}
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                    </div>
+                                  </td>
+
+                                  {/* P Total / DUE / Paid (khali) */}
+                                  <td colSpan={3} className="!bg-[#e8e8e8]"></td>
+
+                                  {/* Referred By ke neeche: Customer / Doctor */}
+                                  <td className="px-3 pt-0 pb-1.5 text-center !bg-[#e8e8e8] align-middle">
+                                    <div className="flex flex-col items-center gap-0.5 text-[12px]">
+                                      <span title={referredByCustomer || ""}><span className="text-gray-500">Cus: </span><span className="op-semi text-blue-700">{referredByCustomer || "—"}</span></span>
+                                      <span title={referredByDoctor || ""}><span className="text-gray-500">Doc: </span><span className="op-semi text-indigo-700">{referredByDoctor || "—"}</span></span>
+                                    </div>
+                                  </td>
+
+                                  {/* Quick (khali) */}
+                                  <td className="!bg-[#e8e8e8]"></td>
+
+                                  {/* Booked By ke neeche: ID */}
+                                  <td className="px-3 pt-0 pb-1.5 text-center whitespace-nowrap !bg-[#e8e8e8] align-middle">
+                                    <span className="op-semi text-slate-800 text-[12px]">{matchingBooking?.addedBy?.empId || "—"}</span>
+                                  </td>
+
+                                  {/* Actions (khali) */}
+                                  <td className="!bg-[#e8e8e8]"></td>
+                                </tr>
+                              );
+                            })()}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                ) : (
+                  <table className="emp-dash__table op-compact-table !w-full !mt-0 !border-spacing-y-0 [&_thead_th]:relative [&_thead_th]:before:content-[''] [&_thead_th]:before:absolute [&_thead_th]:before:left-0 [&_thead_th]:before:right-0 [&_thead_th]:before:-top-8 [&_thead_th]:before:h-8 [&_thead_th]:before:bg-[#f9fafb] [&_thead_th]:before:pointer-events-none [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-30 [&_thead]:!bg-[#f9fafb] [&_thead_tr]:!bg-[#f9fafb] [&_thead_th]:!bg-[#f9fafb] [&_thead_th]:![background-image:none] [&_thead_th]:!opacity-100 [&_thead]:shadow-[0_1px_0_0_rgb(229,231,235)] [&_tbody_td]:border-b [&_tbody_td]:border-slate-200">
+                    <thead>
+                      <tr>
+                        <th style={{ width: "35px", textAlign: "center" }}>#</th>
+                        <th style={{ minWidth: "110px", textAlign: "center" }}>PID</th>
+                        <th style={{ minWidth: "90px", textAlign: "center" }}>Reg. Date</th>
+                        <th style={{ minWidth: "170px" }}>Customer</th>
+                        <th style={{ minWidth: "80px" }}>Appt. Date</th>
+                        <th style={{ textAlign: "center", minWidth: "100px" }}>B Type / Status</th>
+                        <th style={{ textAlign: "center", minWidth: "125px" }}>Payment</th>
+                        <th style={{ textAlign: "center" }}>Disc.</th>
+                        <th style={{ textAlign: "center", whiteSpace: "nowrap" }}>P Total</th>
+                        <th style={{ textAlign: "center" }}>DUE</th>
+                        <th style={{ textAlign: "center" }}>Paid</th>
+                        <th style={{ textAlign: "center", minWidth: "78px", whiteSpace: "nowrap" }}>P Type</th>
+                        <th style={{ textAlign: "center", minWidth: "108px", whiteSpace: "nowrap" }}>P Status</th>
+                        <th style={{ textAlign: "center", minWidth: "90px" }}>Referred By</th>
+                        <th style={{ textAlign: "center", minWidth: "100px" }}>Booked By</th> {/* ✅ NEW */}
+                        <th style={{ textAlign: "center", minWidth: "150px" }}>Quick</th>
+                        <th style={{ textAlign: "right" }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {currentPatients.map((patient, idx) => {
+                        const matchingBooking = getMatchingBooking(patient);
+                        const consultationPaymentStatus = getConsultationPaymentStatus(patient);
+                        const bookingStatus = getBookingStatus(patient);
+                        const appointmentDate = getAppointmentDate(patient);
+                        const slotTiming = getSlotTiming(patient);
+                        const statusColors = getStatusColors(bookingStatus);
+                        const referredByCustomer = matchingBooking?.referredByCustomer || patient.referredByCustomer || "";
+                        const referredByDoctor = matchingBooking?.referredByDoctor || patient.referredByDoctor || "";
+                        const createdAt = matchingBooking?.createdAt || matchingBooking?.bookedAt || patient.createdAt;
+                        const paidInfo = isDoctorUser ? getClinicOnlyPaidInfo(matchingBooking) : getBookingPaidInfo(matchingBooking);
+                        const amountBreakdown = getAmountBreakdown(matchingBooking);
+                        const catStatuses = getCategoryStatuses(matchingBooking);
+                        const isActive = getPatientActiveStatus(patient);
+                        const isToggling = togglingStatus === patient._id;
+                        const discountAmount = (Number(matchingBooking?.discount) || 0) + bookingItemDiscountTotal(matchingBooking);
+                        const catDiscounts = getCategoryDiscounts(matchingBooking);
+                        const bookingTypeInfo = getBookingType(matchingBooking);
+                        const BookingTypeIcon = bookingTypeInfo.icon;
+
+                        const clinicModeDisplay = matchingBooking ? getCategoryPaymentModeDisplay(matchingBooking, "clinic") : "";
+                        const labModeDisplay = matchingBooking ? getCategoryPaymentModeDisplay(matchingBooking, "lab") : "";
+                        const pharmacyModeDisplay = matchingBooking ? getCategoryPaymentModeDisplay(matchingBooking, "pharmacy") : "";
+
+                        return (
+                          <tr key={patient._id} className="hover:bg-blue-50/40">
+                            <td className="px-2 py-1.5 text-center text-slate-500 text-[11px]">{indexOfFirstItem + idx + 1}</td>
+
+                            {/* ✅ PID */}
+                            <td className="px-3 py-1.5 text-center whitespace-nowrap">
+                              {matchingBooking?.customPID ? (
+                                <span className="inline-block text-[11px] font-bold font-mono text-slate-700">
+                                  {matchingBooking.customPID}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-gray-400 italic">—</span>
+                              )}
+                            </td>
+
+                            {/* ✅ Created At — PID ke baad */}
+                            <td className="px-3 py-1.5 text-center whitespace-nowrap">
+                              <div className="text-[12px] font-semibold text-slate-700">{formatDateToDDMMYYYY(createdAt)}</div>
+                              <div className="text-[12px] font-semibold text-gray-600 mt-0.5">{createdAt ? new Date(createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }) : "N/A"}</div>
+                            </td>
+
+                            {/* ✅ Patient */}
+                            <td className="px-3 py-1.5">
+                              <div className="flex items-center gap-2.5">
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-semibold text-slate-800 text-[12px] whitespace-normal break-words leading-tight min-w-[140px]">
+                                    {patient.title || ""} {patient.name || "N/A"}
+                                  </div>
+                                  <div className="text-[12px] text-gray-600 font-semibold">{patient.age ? `${patient.age}y` : "N/A"} · {({ male: "M", female: "F", other: "O" })[String(patient.gender || "").trim().toLowerCase()] || (patient.gender ? String(patient.gender).charAt(0).toUpperCase() : "N/A")}</div>
+                                  <div className="text-[12px] text-gray-600 font-semibold flex items-center gap-1.5">
+                                    <span>{patient.phone || "N/A"}</span>
+                                    {patient.phone && (
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleCopyPhone(patient.phone);
+                                        }}
+                                        className="text-[9px] bg-gray-100 hover:bg-gray-200 text-gray-600 font-bold px-1.5 py-0.5 rounded border border-gray-300 transition-colors ml-1"
+                                        title="Copy Number"
+                                      >
+                                        <FiCopy className="w-3.5 h-3.5" />
+                                      </button>
                                     )}
                                   </div>
-                                );
-                              })}
-                            </div>
-                          </td>
+                                </div>
+                              </div>
+                            </td>
 
-                          {/* DUE */}
-                          <td className="px-3 py-3 text-center whitespace-nowrap"><span className={`text-xs font-bold ${paidInfo.balance > 0 ? "text-red-600" : "text-gray-400"}`}>₹{Math.round(paidInfo.balance)}</span></td>
+                            {/* Doctor / Date */}
+                            <td className="px-3 py-1.5">
+                              <div className="flex flex-col gap-0.5 min-w-[80px]">
+                                <div className="text-[12px] font-semibold text-purple-800 truncate max-w-[140px]">{matchingBooking?.doctorName || "N/A"}</div>
+                                <div className="text-[12px] font-semibold text-slate-700">{formatDateToDDMMYYYY(appointmentDate)}</div>
+                                {slotTiming !== "-" && (<div className="text-[11px] text-blue-700 font-semibold">{slotTiming}</div>)}
+                              </div>
+                            </td>
 
-                          {/* Paid */}
-                          <td className="px-3 py-3 text-center whitespace-nowrap"><span className="text-xs font-bold text-emerald-700">₹{Math.round(paidInfo.paid)}</span></td>
+                            {/* B Type / Status */}
+                            <td className="px-2 py-1.5 text-center" style={{ minWidth: "100px" }}>
+                              {matchingBooking ? (
+                                <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+                                  <span className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border ${bookingTypeInfo.color}`}>
+                                    {({ "N-Walkin": "N-W", "R-Walkin": "R-W" })[bookingTypeInfo.label] || bookingTypeInfo.label}
+                                  </span>
+                                  <span className="text-[10px] font-bold text-slate-400">/</span>
+                                  {bookingStatus !== "No Booking" ? (
+                                    <button type="button" onClick={(e) => { e.stopPropagation(); setStatusModalBooking(matchingBooking); setShowStatusModal(true); }} title="Click to change status" className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border ${statusColors.bg} ${statusColors.text} ${statusColors.border}` + " cursor-pointer hover:ring-2 hover:ring-blue-300"}>
+                                      {STATUS_SHORT[String(bookingStatus).toLowerCase()] || bookingStatus}
+                                    </button>
+                                  ) : (<span className="text-[10px] text-gray-400 italic">No Booking</span>)}
+                                </div>
+                              ) : (<span className="text-[10px] text-gray-400 italic">N/A</span>)}
+                            </td>
 
-                          {/* P Type (payment mode per category) */}
-                          <td className="px-3 py-3" style={{ minWidth: "110px" }}>
-                            {matchingBooking ? (
+                            {/* Amount */}
+                            <td className="px-3 py-1.5" style={{ minWidth: "125px" }}>
                               <div className="flex flex-col gap-1">
-                                <div className="flex items-center justify-center gap-1 px-2 py-1 rounded border border-blue-200 bg-blue-50 text-[10px]">
-                                  {clinicModeDisplay ? (
-                                    <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded uppercase border bg-white text-slate-700 border-slate-200">
-                                      {clinicModeDisplay}
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase border bg-gray-50 text-gray-400 border-gray-200">
-                                      — N/A
-                                    </span>
-                                  )}
+                                <div role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); if (matchingBooking) openClinicServicesModal(matchingBooking); }} className="flex items-center justify-between gap-1 px-2 py-0.5 rounded border border-blue-200 bg-blue-50 text-blue-700 text-[10px] cursor-pointer hover:bg-blue-100 transition-colors select-none">
+                                  <span className="font-semibold whitespace-nowrap flex items-center gap-1"><FaClinicMedical className="text-[9px]" /> Clinic:</span>
+                                  <span className="font-bold whitespace-nowrap flex items-center gap-1">
+                                    ₹{Math.round(Number(amountBreakdown?.clinic) || 0)}
+                                    <button onClick={(e) => { e.stopPropagation(); if (matchingBooking) openClinicServicesModal(matchingBooking); }} className="p-0.5 rounded hover:bg-blue-100" title="Add / Edit Services">
+                                      <FaPlus className="w-2.5 h-2.5 text-blue-600" />
+                                    </button>
+                                  </span>
                                 </div>
                                 {!isDoctorUser && (<>
-                                  <div className="flex items-center justify-center gap-1 px-2 py-1 rounded border border-purple-200 bg-purple-50 text-[10px]">
-                                    {labModeDisplay ? (
-                                      <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded uppercase border bg-white text-slate-700 border-slate-200">
-                                        {labModeDisplay}
-                                      </span>
-                                    ) : (
-                                      <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase border bg-gray-50 text-gray-400 border-gray-200">
-                                        — N/A
-                                      </span>
-                                    )}
+                                  <div role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); if (matchingBooking) openLabItemsModal(matchingBooking); }} className="flex items-center justify-between gap-1 px-2 py-0.5 rounded border border-purple-200 bg-purple-50 text-purple-700 text-[10px] cursor-pointer hover:bg-purple-100 transition-colors select-none">
+                                    <span className="font-semibold whitespace-nowrap flex items-center gap-1"><FaFlask className="text-[9px]" /> Lab:</span>
+                                    <span className="font-bold whitespace-nowrap flex items-center gap-1">
+                                      ₹{Math.round(Number(amountBreakdown?.lab) || 0)}
+                                      <button onClick={(e) => { e.stopPropagation(); if (matchingBooking) openLabItemsModal(matchingBooking); }} className="p-0.5 rounded hover:bg-purple-100" title="Add / Edit Lab Items">
+                                        <FaPlus className="w-2.5 h-2.5 text-purple-600" />
+                                      </button>
+                                    </span>
                                   </div>
-                                  <div className="flex items-center justify-center gap-1 px-2 py-1 rounded border border-green-200 bg-green-50 text-[10px]">
-                                    {pharmacyModeDisplay ? (
-                                      <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded uppercase border bg-white text-slate-700 border-slate-200">
-                                        {pharmacyModeDisplay}
-                                      </span>
-                                    ) : (
-                                      <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase border bg-gray-50 text-gray-400 border-gray-200">
-                                        — N/A
-                                      </span>
-                                    )}
+                                  <div role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); if (matchingBooking) openPharmacyItemsModal(matchingBooking); }} className="flex items-center justify-between gap-1 px-2 py-0.5 rounded border border-green-200 bg-green-50 text-green-700 text-[10px] cursor-pointer hover:bg-green-100 transition-colors select-none">
+                                    <span className="font-semibold whitespace-nowrap flex items-center gap-1"><FaPills className="text-[9px]" /> Pharmacy:</span>
+                                    <span className="font-bold whitespace-nowrap flex items-center gap-1">
+                                      ₹{Math.round(Number(amountBreakdown?.pharmacy) || 0)}
+                                      <button onClick={(e) => { e.stopPropagation(); if (matchingBooking) openPharmacyItemsModal(matchingBooking); }} className="p-0.5 rounded hover:bg-green-100" title="Add / Edit Pharmacy Items">
+                                        <FaPlus className="w-2.5 h-2.5 text-green-600" />
+                                      </button>
+                                    </span>
                                   </div>
                                 </>)}
                               </div>
-                            ) : (<span className="text-[10px] text-gray-400 italic block text-center">N/A</span>)}
-                          </td>
+                            </td>
 
-                          {/* P Status (category-wise payment status) */}
-                          <td className="px-3 py-3" style={{ minWidth: "130px" }}>
-                            {matchingBooking ? (
+                            {/* Disc */}
+                            <td className="px-2 py-1.5" style={{ minWidth: "78px", width: "78px" }}>
                               <div className="flex flex-col gap-1">
-                                {(isDoctorUser ? ["clinic"] : ["clinic", "lab", "pharmacy"]).map((cat) => {
-                                  const catStatus = catStatuses[cat] || "Due";
-                                  const catColors = getPaymentStatusColors(catStatus);
-                                  const CatIcon = catColors.icon;
-                                  const borderColor = cat === "clinic" ? "border-blue-200 bg-blue-50" : cat === "lab" ? "border-purple-200 bg-purple-50" : "border-green-200 bg-green-50";
+                                {[
+                                  { key: "clinic", cls: "border-blue-200 bg-blue-50" },
+                                  ...(!isDoctorUser ? [{ key: "lab", cls: "border-purple-200 bg-purple-50" }, { key: "pharmacy", cls: "border-green-200 bg-green-50" }] : []),
+                                ].map(({ key, cls }) => {
+                                  const d = catDiscounts[key];
                                   return (
-                                    <div key={cat} className={`flex items-center justify-center gap-1 px-2 py-1 rounded border ${borderColor} text-[10px]`}>
-                                      {catStatus === "Empty" ? (
-                                        <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase border bg-gray-50 text-gray-400 border-gray-200 cursor-default">
-                                          — N/A
-                                        </span>
-                                      ) : catStatus === "Paid" ? (
-                                        <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase border bg-emerald-50 text-emerald-700 border-emerald-200 cursor-default">
-                                          <FaCheckCircle className="w-2 h-2 text-emerald-600" /> Paid
+                                    <div key={key} className={`flex items-center justify-center gap-1 px-2 py-0.5 rounded border text-[10px] ${cls}`}>
+                                      {d.amt > 0 ? (
+                                        <span className="font-bold text-red-600 whitespace-nowrap" title={d.label ? `Discount type: ${d.label}` : "Discount"}>
+                                          ₹{fmtDiscAmt(d.amt)}{d.label ? <span className="ml-1 font-semibold text-red-500/80">({d.label})</span> : null}
                                         </span>
                                       ) : (
-                                        <span onClick={(e) => e.stopPropagation()} className={`inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase border cursor-default ${catColors.bg} ${catColors.text} ${catColors.border}`}>
-                                          <CatIcon className={`w-2 h-2 ${catColors.iconColor}`} /> {catStatus}
-                                        </span>
+                                        <span className="text-[10px] text-gray-400">—</span>
                                       )}
                                     </div>
                                   );
                                 })}
                               </div>
-                            ) : (<span className="text-[10px] text-gray-400 italic block text-center">N/A</span>)}
-                          </td>
-
-                          {/* Referred By */}
-                          <td className="px-3 py-3">
-                            <div className="flex flex-col gap-1 min-w-[120px]">
-                              {referredByCustomer ? (
-                                <div onClick={(e) => { e.stopPropagation(); handleRoleBasedNavigate("/referral-management"); }} className="flex items-center gap-1 text-[10px] font-medium text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded-full border border-blue-100 cursor-pointer hover:bg-blue-100 transition-colors" title="Go to Referral Management">
-                                  <FaUserFriends className="text-[8px] flex-shrink-0" />
-                                  <span className="truncate max-w-[90px]">{referredByCustomer}</span>
-                                </div>
-                              ) : (<span className="text-[9px] text-gray-400 italic">No Customer</span>)}
-                              {referredByDoctor ? (
-                                <div onClick={(e) => { e.stopPropagation(); handleRoleBasedNavigate("/referral-management"); }} className="flex items-center gap-1 text-[10px] font-medium text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded-full border border-indigo-100 cursor-pointer hover:bg-indigo-100 transition-colors" title="Go to Referral Management">
-                                  <FaUserMdIcon className="text-[8px] flex-shrink-0" />
-                                  <span className="truncate max-w-[90px]">{referredByDoctor}</span>
-                                </div>
-                              ) : (<span className="text-[9px] text-gray-400 italic">No Doctor</span>)}
-                            </div>
-                          </td>
-
-                          {/* ✅ NEW — Added By */}
-                          <td className="px-3 py-3 text-center whitespace-nowrap">
-                            {matchingBooking?.addedBy ? (
-                              <div className="flex flex-col items-center gap-0.5">
-                                <span className="text-[11px] font-bold text-slate-700 truncate max-w-[100px]" title={matchingBooking.addedBy.name}>
-                                  {matchingBooking.addedBy.name || "N/A"}
-                                </span>
-                                {matchingBooking.addedBy.empId && (
-                                  <span className="text-[9px] font-bold font-mono text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
-                                    {matchingBooking.addedBy.empId}
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-[10px] text-gray-400 italic">—</span>
-                            )}
-                          </td>
-
-                          {/* ✅ BILL — printer icon */}
-                          {!isDoctorUser && (
-                            <td className="px-3 py-3 text-center whitespace-nowrap">
-                              <button
-                                onClick={(e) => { e.stopPropagation(); if (matchingBooking) openBillingModal(matchingBooking); }}
-                                disabled={invoiceLoading === matchingBooking?._id}
-                                title={matchingBooking?.invoiceUrl ? "View Invoice" : "Generate Bill"}
-                                className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-all disabled:opacity-50 ${matchingBooking?.invoiceUrl ? "bg-blue-100 text-blue-700 hover:bg-blue-200" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
-                              >
-                                {invoiceLoading === matchingBooking?._id ? (
-                                  <FiRefreshCw className="w-4 h-4 animate-spin" />
-                                ) : (
-                                  <FaPrint className="w-3.5 h-3.5" />
-                                )}
-                              </button>
                             </td>
-                          )}
 
-                          {/* ✅ VITALS — icon + mini dots indicator */}
-                          <td className="px-3 py-3 text-center whitespace-nowrap">
-                            <button
-                              onClick={(e) => { e.stopPropagation(); if (matchingBooking) openVitalsModal(matchingBooking); }}
-                              title={
-                                matchingBooking
-                                  ? ([
-                                    matchingBooking.vitalsTemp && `Temp: ${matchingBooking.vitalsTemp}°F`,
-                                    matchingBooking.vitalsBp && `BP: ${matchingBooking.vitalsBp} mmHg`,
-                                    matchingBooking.vitalsPr && `Pulse: ${matchingBooking.vitalsPr} bpm`,
-                                    matchingBooking.vitalsWeight && `Weight: ${matchingBooking.vitalsWeight} Kg`,
-                                    matchingBooking.vitalsGlucose && `Glucose: ${matchingBooking.vitalsGlucose} mg/dl`,
-                                  ].filter(Boolean).join(' • ') || 'No vitals recorded — Click to add')
-                                  : 'View Vitals'
-                              }
-                              className="inline-flex flex-col items-center justify-center gap-0.5 w-9 h-9 rounded-lg bg-pink-50 hover:bg-pink-100 border border-pink-200 text-pink-700 transition-all"
-                            >
-                              <FaHeartbeat className="w-3.5 h-3.5" />
-                              <div className="flex gap-0.5">
-                                {[
-                                  matchingBooking?.vitalsTemp,
-                                  matchingBooking?.vitalsBp,
-                                  matchingBooking?.vitalsPr,
-                                  matchingBooking?.vitalsWeight,
-                                  matchingBooking?.vitalsGlucose,
-                                ].map((v, i) => (
-                                  <span key={i} className={`w-1 h-1 rounded-full ${v ? 'bg-pink-600' : 'bg-gray-300'}`} />
-                                ))}
-                              </div>
-                            </button>
-                          </td>
-{/* ✅ PRESCRIPTION COLUMN */}
-<td className="px-2 py-2 text-center whitespace-nowrap">
-  {(() => {
-    const prescUrl = getPrescriptionUrl(patient);
-    return prescUrl ? (
-      <button
-        type="button"
-        onClick={() => openPrescriptionUploadModal(patient)} // ✅ patient pass karo
-        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors text-[10px] font-bold"
-        title="View / Re-upload Prescription"
-      >
-        <FaCheckCircle className="w-3 h-3" />
-        Uploaded
-      </button>
-    ) : (
-      <button
-        type="button"
-        onClick={() => openPrescriptionUploadModal(patient)} // ✅ patient pass karo
-        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 transition-colors text-[10px] font-bold"
-        title="Upload Prescription"
-      >
-        <FaPlus className="w-3 h-3" />
-        Upload
-      </button>
-    );
-  })()}
-</td>
-                          {/* Actions */}
 
-                          {/* Actions */}
-                          <td className="px-3 py-3 text-right whitespace-nowrap">
-                            <div className="relative inline-block action-dropdown">
-                              <button onClick={(e) => toggleActionMenu(e, patient._id)} className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors" title="Actions">
-                                <FiMoreVertical className="w-4 h-4" />
-                              </button>
-                              {openActionDropdown === patient._id && (
-                                <div className="fixed z-[9999] bg-white rounded-xl shadow-2xl border border-gray-200 py-2 min-w-[170px] overflow-y-auto" style={{ top: actionMenuPos.top ?? "auto", bottom: actionMenuPos.bottom ?? "auto", right: actionMenuPos.right, maxHeight: actionMenuPos.maxHeight }} onClick={(e) => e.stopPropagation()}>
-                                  <div className="px-3 pb-2 mb-1 border-b border-gray-100">
-                                    <div className="text-[11px] font-bold text-slate-800 truncate">{patient.title || ""} {patient.name || "N/A"}</div>
-                                    <div className="text-[9px] text-gray-400">{patient.phone || ""}</div>
+                            {/* Total */}
+                            <td className="px-3 py-1.5 text-center whitespace-nowrap"><span className="text-[12px] font-bold text-slate-800">₹{Math.round(paidInfo.final)}</span></td>
+
+                            {/* DUE */}
+                            <td className="px-3 py-1.5 text-center whitespace-nowrap"><span className={`text-[12px] font-bold ${paidInfo.balance > 0 ? "text-red-600" : "text-gray-400"}`}>₹{Math.round(paidInfo.balance)}</span></td>
+
+                            {/* Paid */}
+                            <td className="px-3 py-1.5 text-center whitespace-nowrap"><span className="text-[12px] font-bold text-emerald-700">₹{Math.round(paidInfo.paid)}</span></td>
+
+                            {/* P Type (payment mode per category) */}
+                            <td className="px-2 py-1.5 op-semi" style={{ minWidth: "105px", width: "105px" }}>
+                              {matchingBooking ? (
+                                <div className="flex flex-col gap-1">
+                                  <div className="flex items-center justify-center gap-1 px-2 py-0.5 rounded border border-blue-200 bg-blue-50 text-[10px]">
+                                    {clinicModeDisplay ? (
+                                      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase text-slate-700">
+                                        {clinicModeDisplay}
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase text-gray-400">
+                                        — N/A
+                                      </span>
+                                    )}
                                   </div>
-                                  <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); handleRowClick(patient); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 transition-colors"><FiEye className="w-3.5 h-3.5" /> View</button>
-                                  <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); handleEdit(patient, matchingBooking); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 transition-colors"><FiEdit2 className="w-3.5 h-3.5" /> Edit</button>
-                                  {matchingBooking && (
-                                    <>
-                                      <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); openPrescriptionModal(matchingBooking); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-teal-700 hover:bg-teal-50 transition-colors"><FaPrescription className="w-3.5 h-3.5" /> Prescription</button>
-                                      <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); openVitalsModal(matchingBooking); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-pink-700 hover:bg-pink-50 transition-colors"><FaHeartbeat className="w-3.5 h-3.5" /> Vitals</button>
-                                      {!isDoctorUser && <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); openBillingModal(matchingBooking); }} disabled={invoiceLoading === matchingBooking._id} className={`w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold transition-colors disabled:opacity-50 ${matchingBooking?.invoiceUrl ? "text-blue-700 hover:bg-blue-50" : "text-emerald-700 hover:bg-emerald-50"}`}>
-                                        {invoiceLoading === matchingBooking._id ? (<FiRefreshCw className="w-3.5 h-3.5 animate-spin" />) : (<FaFileInvoiceDollar className="w-3.5 h-3.5" />)}
-                                        {matchingBooking?.invoiceUrl ? "View Invoice" : "Generate Bill"}
-                                      </button>}
-                                      {isAdmin && <div className="border-t border-gray-100 mt-1 pt-1">
-                                        <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); handleToggleActiveStatus(patient); }} disabled={isToggling} className={`w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold transition-colors disabled:opacity-50 ${isActive ? "text-emerald-700 hover:bg-emerald-50" : "text-gray-600 hover:bg-gray-50"}`}>
-                                          {isToggling ? (<FiRefreshCw className="w-3.5 h-3.5 animate-spin" />) : isActive ? (<FaToggleOn className="w-4 h-4 text-emerald-600" />) : (<FaToggleOff className="w-4 h-4 text-gray-500" />)}
-                                          {isActive ? "Mark Inactive" : "Mark Active"}
-                                        </button>
-                                      </div>}
-                                    </>
+                                  {!isDoctorUser && (<>
+                                    <div className="flex items-center justify-center gap-1 px-2 py-0.5 rounded border border-purple-200 bg-purple-50 text-[10px]">
+                                      {labModeDisplay ? (
+                                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase text-slate-700">
+                                          {labModeDisplay}
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase text-gray-400">
+                                          — N/A
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="flex items-center justify-center gap-1 px-2 py-0.5 rounded border border-green-200 bg-green-50 text-[10px]">
+                                      {pharmacyModeDisplay ? (
+                                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase text-slate-700">
+                                          {pharmacyModeDisplay}
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase text-gray-400">
+                                          — N/A
+                                        </span>
+                                      )}
+                                    </div>
+                                  </>)}
+                                </div>
+                              ) : (<span className="text-[10px] text-gray-400 italic block text-center">N/A</span>)}
+                            </td>
+
+                            {/* P Status (category-wise payment status) */}
+                            <td className="px-2 py-1.5 op-semi" style={{ minWidth: "108px", width: "108px" }}>
+                              {matchingBooking ? (
+                                <div className="flex flex-col gap-1">
+                                  {(isDoctorUser ? ["clinic"] : ["clinic", "lab", "pharmacy"]).map((cat) => {
+                                    const catStatus = catStatuses[cat] || "Due";
+                                    const catColors = getPaymentStatusColors(catStatus);
+                                    const CatIcon = catColors.icon;
+                                    const borderColor = cat === "clinic" ? "border-blue-200 bg-blue-50" : cat === "lab" ? "border-purple-200 bg-purple-50" : "border-green-200 bg-green-50";
+                                    return (
+                                      <div key={cat} className={`flex items-center justify-center gap-1 px-2 py-0.5 rounded border ${borderColor} text-[10px]`}>
+                                        {catStatus === "Empty" ? (
+                                          <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase text-gray-400 cursor-default">
+                                            — N/A
+                                          </span>
+                                        ) : catStatus === "Paid" ? (
+                                          <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase text-emerald-700 cursor-default">
+                                            <FaCheckCircle className="w-2.5 h-2.5 text-emerald-600" /> Paid
+                                          </span>
+                                        ) : (
+                                          <span onClick={(e) => e.stopPropagation()} className={`inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase cursor-default ${catColors.text}`}>
+                                            <CatIcon className={`w-2.5 h-2.5 ${catColors.iconColor}`} /> {catStatus}
+                                          </span>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ) : (<span className="text-[10px] text-gray-400 italic block text-center">N/A</span>)}
+                            </td>
+
+                            {/* Referred By */}
+                            <td className="px-3 py-1.5">
+                              <div className="flex flex-col items-center text-center gap-1 min-w-[120px]">
+                                {referredByCustomer ? (
+                                  <div onClick={(e) => { e.stopPropagation(); handleRoleBasedNavigate("/referral-management"); }} className="flex items-center gap-1 text-[10px] font-medium text-blue-700  cursor-pointer hover:bg-blue-100 transition-colors" title="Go to Referral Management">
+                                    <FaUserFriends className="text-[8px] flex-shrink-0" />
+                                    <span className="truncate max-w-[90px]">{referredByCustomer}</span>
+                                  </div>
+                                ) : (<span className="text-[9px] text-gray-400 italic">No Customer</span>)}
+                                {referredByDoctor ? (
+                                  <div onClick={(e) => { e.stopPropagation(); handleRoleBasedNavigate("/referral-management"); }} className="flex items-center gap-1 text-[10px] font-medium text-indigo-700  cursor-pointer hover:bg-indigo-100 transition-colors" title="Go to Referral Management">
+                                    <FaUserMdIcon className="text-[8px] flex-shrink-0" />
+                                    <span className="truncate max-w-[90px]">{referredByDoctor}</span>
+                                  </div>
+                                ) : (<span className="text-[9px] text-gray-400 italic">No Doctor</span>)}
+                              </div>
+                            </td>
+
+                            {/* ✅ NEW — Added By */}
+                            <td className="px-3 py-1.5 text-center whitespace-nowrap">
+                              {matchingBooking?.addedBy ? (
+                                <div className="flex flex-col items-center gap-0.5">
+                                  <span className="text-[11px] font-bold text-slate-700 truncate max-w-[100px]" title={matchingBooking.addedBy.name}>
+                                    {matchingBooking.addedBy.name || "N/A"}
+                                  </span>
+                                  {matchingBooking.addedBy.empId && (
+                                    <span className="text-[9px] font-bold font-mono text-slate-600">
+                                      {matchingBooking.addedBy.empId}
+                                    </span>
                                   )}
                                 </div>
+                              ) : (
+                                <span className="text-[10px] text-gray-400 italic">—</span>
                               )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                            </td>
+
+                            {/* ✅ QUICK — Vitals + Rx (Prescription) + Bill, ek hi column me */}
+                            <td className="px-2 py-1.5 text-center whitespace-nowrap">
+                              <div className="inline-flex flex-row items-center justify-center gap-1">
+                                {/* Vitals */}
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); if (matchingBooking) openVitalsModal(matchingBooking); }}
+                                  title={
+                                    matchingBooking
+                                      ? ([
+                                        matchingBooking.vitalsTemp && `Temp: ${matchingBooking.vitalsTemp}°F`,
+                                        matchingBooking.vitalsBp && `BP: ${matchingBooking.vitalsBp} mmHg`,
+                                        matchingBooking.vitalsPr && `Pulse: ${matchingBooking.vitalsPr} bpm`,
+                                        matchingBooking.vitalsWeight && `Weight: ${matchingBooking.vitalsWeight} Kg`,
+                                        matchingBooking.vitalsGlucose && `Glucose: ${matchingBooking.vitalsGlucose} mg/dl`,
+                                      ].filter(Boolean).join(' • ') || 'No vitals recorded — Click to add')
+                                      : 'View Vitals'
+                                  }
+                                  className="inline-flex flex-col items-center justify-center gap-0.5 w-9 h-9 rounded-lg bg-pink-50 hover:bg-pink-100 border border-pink-200 text-pink-700 transition-all"
+                                >
+                                  <FaHeartbeat className="w-3.5 h-3.5" />
+                                  <div className="flex gap-0.5">
+                                    {[
+                                      matchingBooking?.vitalsTemp,
+                                      matchingBooking?.vitalsBp,
+                                      matchingBooking?.vitalsPr,
+                                      matchingBooking?.vitalsWeight,
+                                      matchingBooking?.vitalsGlucose,
+                                    ].map((v, i) => (
+                                      <span key={i} className={`w-1 h-1 rounded-full ${v ? 'bg-pink-600' : 'bg-gray-300'}`} />
+                                    ))}
+                                  </div>
+                                </button>
+
+                                {/* Rx — sirf Doctor Consultation booking me */}
+                                {hasDoctorConsultation(matchingBooking || patient) && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => { e.stopPropagation(); if (matchingBooking) openPrescriptionModal(matchingBooking); }}
+                                    title="Prescription"
+                                    className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 transition-all"
+                                  >
+                                    <FaPrescription className="w-4 h-4" />
+                                  </button>
+                                )}
+
+                                {/* Upload Prescription (Rx column se yahan shift) */}
+                                {hasDoctorConsultation(matchingBooking || patient) && (() => {
+                                  const prescUrl = getPrescriptionUrl(patient);
+                                  return prescUrl ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => openPrescriptionUploadModal(patient)} // ✅ patient pass karo
+                                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                                      title="View / Re-upload Prescription"
+                                    >
+                                      <FaCloudUploadAlt className="w-4 h-4" />
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => openPrescriptionUploadModal(patient)} // ✅ patient pass karo
+                                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 transition-colors"
+                                      title="Upload Prescription"
+                                    >
+                                      <FaCloudUploadAlt className="w-4 h-4" />
+                                    </button>
+                                  );
+                                })()}
+
+                                {/* Bill */}
+                                {!isDoctorUser && (
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); if (matchingBooking) openBillingModal(matchingBooking); }}
+                                    disabled={invoiceLoading === matchingBooking?._id}
+                                    title={matchingBooking?.invoiceUrl ? "View Invoice" : "Generate Bill"}
+                                    className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-all disabled:opacity-50 ${matchingBooking?.invoiceUrl ? "bg-blue-100 text-blue-700 hover:bg-blue-200" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
+                                  >
+                                    {invoiceLoading === matchingBooking?._id ? (
+                                      <FiRefreshCw className="w-4 h-4 animate-spin" />
+                                    ) : (
+                                      <FaPrint className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+
+
+                            {/* Actions */}
+
+                            {/* Actions */}
+                            <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                              <div className="relative inline-block action-dropdown">
+                                <button onClick={(e) => toggleActionMenu(e, patient._id)} className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors" title="Actions">
+                                  <FiMoreVertical className="w-4 h-4" />
+                                </button>
+                                {openActionDropdown === patient._id && (
+                                  <div className="fixed z-[9999] bg-white rounded-xl shadow-2xl border border-gray-200 py-2 min-w-[170px] overflow-y-auto" style={{ top: actionMenuPos.top ?? "auto", bottom: actionMenuPos.bottom ?? "auto", right: actionMenuPos.right, maxHeight: actionMenuPos.maxHeight }} onClick={(e) => e.stopPropagation()}>
+                                    <div className="px-3 pb-2 mb-1 border-b border-gray-100">
+                                      <div className="text-[11px] font-bold text-slate-800 truncate">{patient.title || ""} {patient.name || "N/A"}</div>
+                                      <div className="text-[9px] text-gray-400">{patient.phone || ""}</div>
+                                    </div>
+                                    <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); handleRowClick(patient); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 transition-colors"><FiEye className="w-3.5 h-3.5" /> View</button>
+                                    <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); handleEdit(patient, matchingBooking); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 transition-colors"><FiEdit2 className="w-3.5 h-3.5" /> Edit</button>
+                                    {matchingBooking && (
+                                      <>
+                                        {hasDoctorConsultation(matchingBooking || patient) && <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); openPrescriptionModal(matchingBooking); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-teal-700 hover:bg-teal-50 transition-colors"><FaPrescription className="w-3.5 h-3.5" /> Prescription</button>}
+                                        <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); openVitalsModal(matchingBooking); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-pink-700 hover:bg-pink-50 transition-colors"><FaHeartbeat className="w-3.5 h-3.5" /> Vitals</button>
+                                        {!isDoctorUser && <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); openBillingModal(matchingBooking); }} disabled={invoiceLoading === matchingBooking._id} className={`w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold transition-colors disabled:opacity-50 ${matchingBooking?.invoiceUrl ? "text-blue-700 hover:bg-blue-50" : "text-emerald-700 hover:bg-emerald-50"}`}>
+                                          {invoiceLoading === matchingBooking._id ? (<FiRefreshCw className="w-3.5 h-3.5 animate-spin" />) : (<FaFileInvoiceDollar className="w-3.5 h-3.5" />)}
+                                          {matchingBooking?.invoiceUrl ? "View Invoice" : "Generate Bill"}
+                                        </button>}
+                                        {isAdmin && <div className="border-t border-gray-100 mt-1 pt-1">
+                                          <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); handleToggleActiveStatus(patient); }} disabled={isToggling} className={`w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold transition-colors disabled:opacity-50 ${isActive ? "text-emerald-700 hover:bg-emerald-50" : "text-gray-600 hover:bg-gray-50"}`}>
+                                            {isToggling ? (<FiRefreshCw className="w-3.5 h-3.5 animate-spin" />) : isActive ? (<FaToggleOn className="w-4 h-4 text-emerald-600" />) : (<FaToggleOff className="w-4 h-4 text-gray-500" />)}
+                                            {isActive ? "Mark Inactive" : "Mark Active"}
+                                          </button>
+                                        </div>}
+                                      </>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
               </div>
 
               {/* MOBILE CARD VIEW */}
@@ -8006,12 +8755,12 @@ const handleSavePrescription = async () => {
                         <div className="flex items-center justify-center gap-1.5 pt-2 border-t border-gray-100 flex-wrap">
                           <button onClick={(e) => { e.stopPropagation(); handleRowClick(patient); }} className="flex items-center gap-1 px-2.5 py-1.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-lg text-[10px] font-bold"><FiEye className="w-3.5 h-3.5" /> View</button>
                           <button onClick={(e) => { e.stopPropagation(); handleEdit(patient, matchingBooking); }} className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg text-[10px] font-bold"><FiEdit2 className="w-3.5 h-3.5" /> Edit</button>
-                          <button type="button" onClick={(e) => { e.stopPropagation(); openPrescriptionUploadModal(patient); }} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold border ${mPrescUrl ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-rose-50 text-rose-600 border-rose-200"}`}>
+                          {hasDoctorConsultation(matchingBooking || patient) && (<button type="button" onClick={(e) => { e.stopPropagation(); openPrescriptionUploadModal(patient); }} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold border ${mPrescUrl ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-rose-50 text-rose-600 border-rose-200"}`}>
                             {mPrescUrl ? <FaCheckCircle className="w-3.5 h-3.5" /> : <FaPlus className="w-3.5 h-3.5" />} {mPrescUrl ? "Uploaded" : "Upload"}
-                          </button>
+                          </button>)}
                           {matchingBooking && (
                             <>
-                              <button onClick={(e) => { e.stopPropagation(); openPrescriptionModal(matchingBooking); }} className="flex items-center gap-1 px-2.5 py-1.5 bg-teal-50 text-teal-600 hover:bg-teal-100 rounded-lg text-[10px] font-bold"><FaPrescription className="w-3.5 h-3.5" /> Rx</button>
+                              {hasDoctorConsultation(matchingBooking) && <button onClick={(e) => { e.stopPropagation(); openPrescriptionModal(matchingBooking); }} className="flex items-center gap-1 px-2.5 py-1.5 bg-teal-50 text-teal-600 hover:bg-teal-100 rounded-lg text-[10px] font-bold"><FaPrescription className="w-3.5 h-3.5" /> Rx</button>}
                               <button onClick={(e) => { e.stopPropagation(); openVitalsModal(matchingBooking); }} className="flex items-center gap-1 px-2.5 py-1.5 bg-pink-50 text-pink-600 hover:bg-pink-100 rounded-lg text-[10px] font-bold"><FaHeartbeat className="w-3.5 h-3.5" /> Vitals</button>
                               {!isDoctorUser && <button onClick={(e) => { e.stopPropagation(); openBillingModal(matchingBooking); }} disabled={invoiceLoading === matchingBooking._id} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold ${matchingBooking?.invoiceUrl ? "bg-blue-100 text-blue-700" : "bg-emerald-50 text-emerald-600"} disabled:opacity-50`}>
                                 {invoiceLoading === matchingBooking._id ? <FiRefreshCw className="w-3.5 h-3.5 animate-spin" /> : <FaFileInvoiceDollar className="w-3.5 h-3.5" />} {matchingBooking?.invoiceUrl ? "Invoice" : "Bill"}
@@ -8097,7 +8846,7 @@ const handleSavePrescription = async () => {
                     {invoiceSending === invoiceModalBooking?._id ? (<FiRefreshCw className="w-3 h-3 animate-spin" />) : (<FaWhatsapp className="w-3 h-3" />)}
                     {invoiceSending === invoiceModalBooking?._id ? "Sending..." : "Send Invoice"}
                   </button>
-                  <button onClick={() => { const iframe = document.getElementById("invoice-pdf-iframe"); if (iframe) iframe.contentWindow.print(); }} className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg"><FaPrint className="w-3 h-3" /> Print</button>
+                  <button onClick={handlePrintInvoice} className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg"><FaPrint className="w-3 h-3" /> Print</button>
                   <button onClick={() => { setShowInvoiceModal(false); setInvoiceModalUrl(""); setInvoiceModalBooking(null); }} className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100"><FaTimes className="w-4 h-4" /></button>
                 </div>
               </div>
@@ -8112,307 +8861,306 @@ const handleSavePrescription = async () => {
         )}
 
 
-{/* ✅ PRESCRIPTION UPLOAD MODAL */}
-{showPrescriptionUploadModal && prescriptionUploadBooking && (
-  <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[99999] p-4">
-    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
+        {/* ✅ PRESCRIPTION UPLOAD MODAL */}
+        {showPrescriptionUploadModal && prescriptionUploadBooking && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[99999] p-4">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
 
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b bg-gradient-to-r from-purple-50 to-indigo-50">
-        <div className="flex items-center gap-2">
-          <FaFilePdf className="w-4 h-4 text-purple-600" />
-          <h3 className="text-sm font-bold text-gray-800">
-            {prescriptionUploadMode === "view" ? "Prescription" : "Upload Prescription"}
-          </h3>
-        </div>
-        <button
-          onClick={() => {
-            setShowPrescriptionUploadModal(false);
-            setPrescriptionUploadBooking(null);
-            setPrescriptionFile(null);
-            setPrescriptionPreview("");
-            setPrescriptionRemarks("");
-          }}
-          className="p-1.5 hover:bg-gray-100 rounded-lg"
-        >
-          <FaTimes className="w-4 h-4 text-gray-500" />
-        </button>
-      </div>
-
-      {/* Patient info */}
-      <div className="px-4 py-2 bg-gray-50 border-b text-xs">
-        <span className="font-bold text-gray-800">
-          {prescriptionUploadBooking.patientTitle}{" "}
-          {prescriptionUploadBooking.patientName}
-        </span>
-        <span className="text-gray-500 ml-2">
-          • PID: {prescriptionUploadBooking.customPID || "—"}
-        </span>
-      </div>
-
-      {/* Body */}
-      <div className="flex-1 overflow-y-auto p-4">
-
-        {/* ✅ Existing prescription banner (jab upload ho chuka hai) */}
-        {prescriptionPreview && prescriptionUploadMode === "view" && (
-          <div className="mb-3">
-            <div className="flex items-center gap-2 mb-2 p-2 bg-emerald-50 border border-emerald-200 rounded-lg">
-              <FaCheckCircle className="w-4 h-4 text-emerald-600" />
-              <span className="text-[11px] font-bold text-emerald-700">
-                Prescription already uploaded
-              </span>
-            </div>
-
-            {/* ✅ Preview / Download link */}
-            <div className="rounded-lg overflow-hidden border border-gray-200 bg-gray-50">
-              {prescriptionPreview.toLowerCase().endsWith(".pdf") ? (
-                <a
-                  href={getPrescriptionFileSrc(prescriptionPreview)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 py-8 text-purple-600 font-bold text-xs hover:bg-purple-50"
+              {/* Header */}
+              <div className="flex items-center justify-between px-4 py-3 border-b bg-gradient-to-r from-purple-50 to-indigo-50">
+                <div className="flex items-center gap-2">
+                  <FaFilePdf className="w-4 h-4 text-purple-600" />
+                  <h3 className="text-sm font-bold text-gray-800">
+                    {prescriptionUploadMode === "view" ? "Prescription" : "Upload Prescription"}
+                  </h3>
+                </div>
+                <button
+                  onClick={() => {
+                    setShowPrescriptionUploadModal(false);
+                    setPrescriptionUploadBooking(null);
+                    setPrescriptionFile(null);
+                    setPrescriptionPreview("");
+                    setPrescriptionRemarks("");
+                  }}
+                  className="p-1.5 hover:bg-gray-100 rounded-lg"
                 >
-                  <FaFilePdf className="w-6 h-6" />
-                  Open PDF Prescription
-                  <FaExternalLinkAlt className="w-3 h-3" />
-                </a>
-              ) : (
-                <a
-                  href={getPrescriptionFileSrc(prescriptionPreview)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block"
+                  <FaTimes className="w-4 h-4 text-gray-500" />
+                </button>
+              </div>
+
+              {/* Patient info */}
+              <div className="px-4 py-2 bg-gray-50 border-b text-xs">
+                <span className="font-bold text-gray-800">
+                  {prescriptionUploadBooking.patientTitle}{" "}
+                  {prescriptionUploadBooking.patientName}
+                </span>
+                <span className="text-gray-500 ml-2">
+                  • PID: {prescriptionUploadBooking.customPID || "—"}
+                </span>
+              </div>
+
+              {/* Body */}
+              <div className="flex-1 overflow-y-auto p-4">
+
+                {/* ✅ Existing prescription banner (jab upload ho chuka hai) */}
+                {prescriptionPreview && prescriptionUploadMode === "view" && (
+                  <div className="mb-3">
+                    <div className="flex items-center gap-2 mb-2 p-2 bg-emerald-50 border border-emerald-200 rounded-lg">
+                      <FaCheckCircle className="w-4 h-4 text-emerald-600" />
+                      <span className="text-[11px] font-bold text-emerald-700">
+                        Prescription already uploaded
+                      </span>
+                    </div>
+
+                    {/* ✅ Preview / Download link */}
+                    <div className="rounded-lg overflow-hidden border border-gray-200 bg-gray-50">
+                      {prescriptionPreview.toLowerCase().endsWith(".pdf") ? (
+                        <a
+                          href={getPrescriptionFileSrc(prescriptionPreview)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center justify-center gap-2 py-8 text-purple-600 font-bold text-xs hover:bg-purple-50"
+                        >
+                          <FaFilePdf className="w-6 h-6" />
+                          Open PDF Prescription
+                          <FaExternalLinkAlt className="w-3 h-3" />
+                        </a>
+                      ) : (
+                        <a
+                          href={getPrescriptionFileSrc(prescriptionPreview)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block"
+                        >
+                          <img
+                            src={getPrescriptionFileSrc(prescriptionPreview)}
+                            alt="Prescription"
+                            className="w-full max-h-64 object-contain bg-white"
+                          />
+                        </a>
+                      )}
+                    </div>
+
+                    {/* ✅ Upload date */}
+                    {prescriptionUploadBooking.prescriptionUploadedAt && (
+                      <p className="text-[10px] text-gray-500 mt-1.5 text-center">
+                        Uploaded on{" "}
+                        {new Date(prescriptionUploadBooking.prescriptionUploadedAt).toLocaleString()}
+                      </p>
+                    )}
+
+                    {/* ✅ Replace button */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrescriptionUploadMode("upload");
+                        setPrescriptionFile(null);
+                      }}
+                      className="w-full mt-3 flex items-center justify-center gap-2 px-3 py-2 rounded-lg border-2 border-dashed border-purple-300 bg-purple-50 text-purple-700 text-xs font-bold hover:bg-purple-100"
+                    >
+                      <FaEdit className="w-3.5 h-3.5" />
+                      Replace / Re-upload Prescription
+                    </button>
+                  </div>
+                )}
+
+                {prescriptionUploadMode === "upload" && (
+                  <>
+                    {isScanning && scannedImageBase64 ? (
+                      <div className="fixed inset-0 z-[99999] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
+                        {/* 🆕 Chhota Centered Modal - Ab ye full screen nahi dikhega */}
+                        <div className="bg-gray-900 rounded-2xl shadow-2xl border border-gray-700 w-full max-w-3xl flex flex-col overflow-hidden animate-in fade-in zoom-in duration-200">
+
+                          {/* Header */}
+                          <div className="flex justify-between items-center p-4 border-b border-gray-800 bg-gray-950">
+                            <div className="flex items-center gap-2">
+                              <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center">
+                                <FaFilePdf className="text-white text-sm" />
+                              </div>
+                              <h3 className="font-bold text-white text-lg">Scan Document</h3>
+                            </div>
+                            <button
+                              onClick={() => { setIsScanning(false); setScannedImageBase64(null); setPrescriptionFile(null); setScanApplied(false); setScanEffectApplying(false); }}
+                              className="text-gray-400 hover:text-white font-bold text-sm px-3 py-1.5 rounded-lg hover:bg-gray-800 transition-colors"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+
+                          {/* Image Area */}
+                          <div className="flex-1 relative flex items-center justify-center p-6 bg-black min-h-[400px] max-h-[65vh] overflow-auto">
+                            <canvas
+                              id="scanCanvas"
+                              className="max-w-full max-h-full object-contain shadow-lg border border-blue-500/30 rounded-lg"
+                              style={{ maxHeight: '55vh' }}
+                            ></canvas>
+                          </div>
+
+                          {/* Footer Buttons */}
+                          <div className="p-4 bg-gray-950 border-t border-gray-800 flex justify-center gap-4">
+
+                            {/* 🆕 SCAN BUTTON WITH LOADING & APPLIED STATE */}
+                            <button
+                              onClick={() => {
+                                if (scanEffectApplying || scanApplied) return;
+
+                                setScanEffectApplying(true); // Loading start
+
+                                const img = new Image();
+                                img.onload = () => {
+                                  // Heavy image processing ko next tick me chalao taaki "Processing..." turant dikhe
+                                  setTimeout(() => {
+                                    // Bade photo ko 1600px tak chhota karo (fast + chhota PDF)
+                                    const MAX = 1600;
+                                    const ratio = Math.min(1, MAX / Math.max(img.width, img.height));
+                                    const w = Math.round(img.width * ratio), h = Math.round(img.height * ratio);
+                                    const work = document.createElement("canvas");
+                                    work.width = w; work.height = h;
+                                    const wctx = work.getContext("2d");
+                                    wctx.drawImage(img, 0, 0, w, h);
+
+                                    const imageData = wctx.getImageData(0, 0, w, h);
+                                    const data = imageData.data;
+
+                                    // Grayscale + auto-contrast (dark/light 2% clip) => saaf scan look, harsh black-white nahi
+                                    const hist = new Array(256).fill(0);
+                                    for (let i = 0; i < data.length; i += 4) {
+                                      const g = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+                                      data[i] = g; hist[g]++;
+                                    }
+                                    const total = w * h;
+                                    let acc = 0, low = 0, high = 255;
+                                    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= total * 0.02) { low = v; break; } }
+                                    acc = 0;
+                                    for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= total * 0.02) { high = v; break; } }
+                                    const range = Math.max(1, high - low);
+                                    for (let i = 0; i < data.length; i += 4) {
+                                      const val = Math.max(0, Math.min(255, ((data[i] - low) * 255) / range));
+                                      data[i] = val; data[i + 1] = val; data[i + 2] = val;
+                                    }
+                                    wctx.putImageData(imageData, 0, 0);
+
+                                    // Processed image save (canvas useEffect isse khud redraw karega)
+                                    setScannedImageBase64(work.toDataURL("image/jpeg", 0.92));
+                                    setScanEffectApplying(false);
+                                    setScanApplied(true); // ✅ button "Applied" ban jayega
+                                  }, 60);
+                                };
+                                img.src = scannedImageBase64;
+                              }}
+                              disabled={scanEffectApplying || scanApplied}
+                              className={`px-8 py-3 rounded-xl font-bold flex items-center gap-2 transition-all ${scanApplied
+                                  ? "bg-emerald-600 text-white cursor-default"
+                                  : scanEffectApplying
+                                    ? "bg-blue-600/50 cursor-wait text-blue-200"
+                                    : "bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-900/50 hover:scale-105 active:scale-95"
+                                }`}
+                            >
+                              {scanApplied ? (
+                                <>
+                                  <FaCheckCircle className="w-4 h-4" /> Applied
+                                </>
+                              ) : scanEffectApplying ? (
+                                <>
+                                  <FiRefreshCw className="w-4 h-4 animate-spin" /> Processing...
+                                </>
+                              ) : (
+                                <>
+                                  <FaMagic className="w-4 h-4" /> Apply Scan Effect
+                                </>
+                              )}
+                            </button>
+
+                            {/* SKIP BUTTON */}
+                            <button
+                              onClick={() => {
+                                setIsScanning(false); // Yahan se hi scanner band hoga
+                                showToast(scanApplied ? "Scanned image ready to upload" : "Original image will be used", scanApplied ? "success" : "info");
+                              }}
+                              disabled={scanEffectApplying}
+                              className={`px-8 py-3 text-white font-bold rounded-xl transition-all hover:scale-105 active:scale-95 border disabled:opacity-50 ${scanApplied ? "bg-blue-600 hover:bg-blue-700 border-blue-500" : "bg-gray-800 hover:bg-gray-700 border-gray-700"}`}
+                            >
+                              {scanApplied ? "Done" : "Skip Scan"}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      // Normal Upload UI (Jab scan na ho)
+                      <div className="grid grid-cols-2 gap-2 mb-3">
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border-2 border-dashed border-blue-300 bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100"
+                        >
+                          <FaDownload className="w-3.5 h-3.5" /> Choose File
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => cameraInputRef.current?.click()}
+                          className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border-2 border-dashed border-emerald-300 bg-emerald-50 text-emerald-700 text-xs font-bold hover:bg-emerald-100"
+                        >
+                          <FaPlus className="w-3.5 h-3.5" /> Take Photo (Scan)
+                        </button>
+                      </div>
+                    )}
+                    {/* Hidden Inputs */}
+                    <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePrescriptionFileChange} className="hidden" />
+                    <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={handlePrescriptionFileChange} className="hidden" />
+
+                    {/* Remarks Section (Hamesha dikhega) */}
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1 mt-4">
+                      Remarks (optional)
+                    </label>
+                    <textarea
+                      value={prescriptionRemarks}
+                      onChange={(e) => setPrescriptionRemarks(e.target.value)}
+                      rows={2}
+                      className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400"
+                      placeholder="Any notes about prescription..."
+                    />
+                  </>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="flex items-center justify-end gap-2 px-4 py-3 border-t bg-gray-50">
+                <button
+                  onClick={() => {
+                    setShowPrescriptionUploadModal(false);
+                    setPrescriptionUploadBooking(null);
+                    setPrescriptionFile(null);
+                    setPrescriptionPreview("");
+                    setPrescriptionRemarks("");
+                  }}
+                  className="px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-200 rounded-lg"
                 >
-                  <img
-                    src={getPrescriptionFileSrc(prescriptionPreview)}
-                    alt="Prescription"
-                    className="w-full max-h-64 object-contain bg-white"
-                  />
-                </a>
-              )}
+                  {prescriptionUploadMode === "view" ? "Close" : "Cancel"}
+                </button>
+
+                {prescriptionUploadMode === "upload" && (
+                  <button
+                    onClick={handleSavePrescription}
+                    disabled={uploadingPrescription || !prescriptionFile}
+                    className="px-4 py-1.5 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-lg disabled:opacity-50 flex items-center gap-1.5"
+                  >
+                    {uploadingPrescription ? (
+                      <>
+                        <FaClock className="w-3 h-3 animate-spin" />
+                        Uploading...
+                      </>
+                    ) : (
+                      <>
+                        <FaCheckCircle className="w-3 h-3" />
+                        Save
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
-
-            {/* ✅ Upload date */}
-            {prescriptionUploadBooking.prescriptionUploadedAt && (
-              <p className="text-[10px] text-gray-500 mt-1.5 text-center">
-                Uploaded on{" "}
-                {new Date(prescriptionUploadBooking.prescriptionUploadedAt).toLocaleString()}
-              </p>
-            )}
-
-            {/* ✅ Replace button */}
-            <button
-              type="button"
-              onClick={() => {
-                setPrescriptionUploadMode("upload");
-                setPrescriptionFile(null);
-              }}
-              className="w-full mt-3 flex items-center justify-center gap-2 px-3 py-2 rounded-lg border-2 border-dashed border-purple-300 bg-purple-50 text-purple-700 text-xs font-bold hover:bg-purple-100"
-            >
-              <FaEdit className="w-3.5 h-3.5" />
-              Replace / Re-upload Prescription
-            </button>
           </div>
         )}
-
-      {prescriptionUploadMode === "upload" && (
-  <>
-{isScanning && scannedImageBase64 ? (
-  <div className="fixed inset-0 z-[99999] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
-    {/* 🆕 Chhota Centered Modal - Ab ye full screen nahi dikhega */}
-    <div className="bg-gray-900 rounded-2xl shadow-2xl border border-gray-700 w-full max-w-3xl flex flex-col overflow-hidden animate-in fade-in zoom-in duration-200">
-      
-      {/* Header */}
-      <div className="flex justify-between items-center p-4 border-b border-gray-800 bg-gray-950">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center">
-            <FaFilePdf className="text-white text-sm" />
-          </div>
-          <h3 className="font-bold text-white text-lg">Scan Document</h3>
-        </div>
-        <button 
-          onClick={() => { setIsScanning(false); setScannedImageBase64(null); setPrescriptionFile(null); setScanApplied(false); setScanEffectApplying(false); }}
-          className="text-gray-400 hover:text-white font-bold text-sm px-3 py-1.5 rounded-lg hover:bg-gray-800 transition-colors"
-        >
-          Cancel
-        </button>
-      </div>
-
-      {/* Image Area */}
-      <div className="flex-1 relative flex items-center justify-center p-6 bg-black min-h-[400px] max-h-[65vh] overflow-auto">
-        <canvas 
-          id="scanCanvas" 
-          className="max-w-full max-h-full object-contain shadow-lg border border-blue-500/30 rounded-lg"
-          style={{ maxHeight: '55vh' }}
-        ></canvas>
-      </div>
-
-      {/* Footer Buttons */}
-      <div className="p-4 bg-gray-950 border-t border-gray-800 flex justify-center gap-4">
-        
-        {/* 🆕 SCAN BUTTON WITH LOADING & APPLIED STATE */}
-        <button
-          onClick={() => {
-            if (scanEffectApplying || scanApplied) return;
-
-            setScanEffectApplying(true); // Loading start
-
-            const img = new Image();
-            img.onload = () => {
-              // Heavy image processing ko next tick me chalao taaki "Processing..." turant dikhe
-              setTimeout(() => {
-                // Bade photo ko 1600px tak chhota karo (fast + chhota PDF)
-                const MAX = 1600;
-                const ratio = Math.min(1, MAX / Math.max(img.width, img.height));
-                const w = Math.round(img.width * ratio), h = Math.round(img.height * ratio);
-                const work = document.createElement("canvas");
-                work.width = w; work.height = h;
-                const wctx = work.getContext("2d");
-                wctx.drawImage(img, 0, 0, w, h);
-
-                const imageData = wctx.getImageData(0, 0, w, h);
-                const data = imageData.data;
-
-                // Grayscale + auto-contrast (dark/light 2% clip) => saaf scan look, harsh black-white nahi
-                const hist = new Array(256).fill(0);
-                for (let i = 0; i < data.length; i += 4) {
-                  const g = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
-                  data[i] = g; hist[g]++;
-                }
-                const total = w * h;
-                let acc = 0, low = 0, high = 255;
-                for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= total * 0.02) { low = v; break; } }
-                acc = 0;
-                for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= total * 0.02) { high = v; break; } }
-                const range = Math.max(1, high - low);
-                for (let i = 0; i < data.length; i += 4) {
-                  const val = Math.max(0, Math.min(255, ((data[i] - low) * 255) / range));
-                  data[i] = val; data[i + 1] = val; data[i + 2] = val;
-                }
-                wctx.putImageData(imageData, 0, 0);
-
-                // Processed image save (canvas useEffect isse khud redraw karega)
-                setScannedImageBase64(work.toDataURL("image/jpeg", 0.92));
-                setScanEffectApplying(false);
-                setScanApplied(true); // ✅ button "Applied" ban jayega
-              }, 60);
-            };
-            img.src = scannedImageBase64;
-          }}
-          disabled={scanEffectApplying || scanApplied}
-          className={`px-8 py-3 rounded-xl font-bold flex items-center gap-2 transition-all ${
-            scanApplied
-              ? "bg-emerald-600 text-white cursor-default"
-              : scanEffectApplying 
-                ? "bg-blue-600/50 cursor-wait text-blue-200" 
-                : "bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-900/50 hover:scale-105 active:scale-95"
-          }`}
-        >
-          {scanApplied ? (
-            <>
-              <FaCheckCircle className="w-4 h-4" /> Applied
-            </>
-          ) : scanEffectApplying ? (
-            <>
-              <FiRefreshCw className="w-4 h-4 animate-spin" /> Processing...
-            </>
-          ) : (
-            <>
-              <FaMagic className="w-4 h-4" /> Apply Scan Effect
-            </>
-          )}
-        </button>
-
-        {/* SKIP BUTTON */}
-        <button
-          onClick={() => {
-            setIsScanning(false); // Yahan se hi scanner band hoga
-            showToast(scanApplied ? "Scanned image ready to upload" : "Original image will be used", scanApplied ? "success" : "info");
-          }}
-          disabled={scanEffectApplying}
-          className={`px-8 py-3 text-white font-bold rounded-xl transition-all hover:scale-105 active:scale-95 border disabled:opacity-50 ${scanApplied ? "bg-blue-600 hover:bg-blue-700 border-blue-500" : "bg-gray-800 hover:bg-gray-700 border-gray-700"}`}
-        >
-          {scanApplied ? "Done" : "Skip Scan"}
-        </button>
-      </div>
-    </div>
-  </div>
-) : (
-  // Normal Upload UI (Jab scan na ho)
-  <div className="grid grid-cols-2 gap-2 mb-3">
-    <button
-      type="button"
-      onClick={() => fileInputRef.current?.click()}
-      className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border-2 border-dashed border-blue-300 bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100"
-    >
-      <FaDownload className="w-3.5 h-3.5" /> Choose File
-    </button>
-    <button
-      type="button"
-      onClick={() => cameraInputRef.current?.click()}
-      className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border-2 border-dashed border-emerald-300 bg-emerald-50 text-emerald-700 text-xs font-bold hover:bg-emerald-100"
-    >
-      <FaPlus className="w-3.5 h-3.5" /> Take Photo (Scan)
-    </button>
-  </div>
-)}
-    {/* Hidden Inputs */}
-    <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePrescriptionFileChange} className="hidden" />
-    <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={handlePrescriptionFileChange} className="hidden" />
-
-    {/* Remarks Section (Hamesha dikhega) */}
-    <label className="block text-[11px] font-bold text-gray-700 mb-1 mt-4">
-      Remarks (optional)
-    </label>
-    <textarea
-      value={prescriptionRemarks}
-      onChange={(e) => setPrescriptionRemarks(e.target.value)}
-      rows={2}
-      className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400"
-      placeholder="Any notes about prescription..."
-    />
-  </>
-)}
-      </div>
-
-      {/* Footer */}
-      <div className="flex items-center justify-end gap-2 px-4 py-3 border-t bg-gray-50">
-        <button
-          onClick={() => {
-            setShowPrescriptionUploadModal(false);
-            setPrescriptionUploadBooking(null);
-            setPrescriptionFile(null);
-            setPrescriptionPreview("");
-            setPrescriptionRemarks("");
-          }}
-          className="px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-200 rounded-lg"
-        >
-          {prescriptionUploadMode === "view" ? "Close" : "Cancel"}
-        </button>
-
-        {prescriptionUploadMode === "upload" && (
-          <button
-            onClick={handleSavePrescription}
-            disabled={uploadingPrescription || !prescriptionFile}
-            className="px-4 py-1.5 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-lg disabled:opacity-50 flex items-center gap-1.5"
-          >
-            {uploadingPrescription ? (
-              <>
-                <FaClock className="w-3 h-3 animate-spin" />
-                Uploading...
-              </>
-            ) : (
-              <>
-                <FaCheckCircle className="w-3 h-3" />
-                Save
-              </>
-            )}
-          </button>
-        )}
-      </div>
-    </div>
-  </div>
-)}
         {/* FILTER CALCULATION POPUP */}
         {showCalculationPopup && calculationData && !userClosedCalcPopup && (
           <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[99999] flex items-center justify-center p-2 sm:p-4">
@@ -8816,11 +9564,18 @@ const handleSavePrescription = async () => {
                   />
                   <button
                     type="button"
-                    onClick={handleAddLabItem}
+                    onClick={() => handleAddLabItem()}
                     disabled={!labItemPrice.trim()}
                     className="px-4 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-lg flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
                   >
                     <FaPlus className="w-3 h-3" /> Add
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHcPicker("lab")}
+                    className="px-4 py-2 text-xs font-bold text-purple-700 bg-purple-50 border border-purple-300 hover:bg-purple-100 rounded-lg flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <FaHome className="w-3 h-3" /> Home Collection
                   </button>
                 </div>
               </div>
@@ -8864,7 +9619,7 @@ const handleSavePrescription = async () => {
                             <td className="px-3 py-2">
                               <input
                                 type="number"
-                                value={item.price}
+                                value={item.price || ""}
                                 onChange={(e) => handleUpdateLabItemPrice(i, e.target.value)}
                                 disabled={isPaid}
                                 className={`w-16 px-2 py-1.5 text-xs font-bold border rounded ${isPaid ? "bg-gray-100 text-gray-400 cursor-not-allowed border-gray-200" : "text-purple-700 border-gray-300 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 focus:outline-none"}`}
@@ -8918,6 +9673,11 @@ const handleSavePrescription = async () => {
                                 <option value="">Choose Payment Type</option>
                                 {ITEM_PAYMENT_MODE_OPTIONS.filter(o => o.value !== "N/A").map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}
                               </select>
+                              {item.payments?.length > 1 && (
+                                <div className="mt-1 text-[10px] font-semibold text-gray-500 whitespace-nowrap">
+                                  {item.payments.map((p, k) => <div key={k}>₹{p.amount} {p.mode || "-"}</div>)}
+                                </div>
+                              )}
                             </td>
                             <td className="px-3 py-2 text-center">
                               <span
@@ -8975,8 +9735,9 @@ const handleSavePrescription = async () => {
                         <td className="px-3 py-2.5"><span className="text-sm font-extrabold text-purple-800">₹{labItemsList.reduce((s, x) => s + (Number(x.price) || 0), 0)}</span></td>
                         <td className="px-3 py-2.5"><span className="text-sm font-extrabold text-rose-700">₹{r2(labItemsList.reduce((s, x) => s + itemDiscAmt(x.price, x.discount, x.discountType), 0))}</span></td>
                         <td className="px-3 py-2.5"></td>
-                        <td className="px-3 py-2.5 text-center"><span className="text-sm font-extrabold text-emerald-700">₹{labItemsList.reduce((s, x) => s + (Number(x.paidAmount) || 0), 0)}</span></td>
-                        <td colSpan={3} className="px-3 py-2.5"></td>
+                        <td className="px-3 py-2.5 text-left"><span className="text-sm font-extrabold text-emerald-700">₹{labItemsList.reduce((s, x) => s + (Number(x.paidAmount) || 0), 0)}</span></td>
+                        <td className="px-3 py-2.5 text-left"><span className="text-[11px] font-extrabold text-gray-700 whitespace-nowrap">{labItemsList.map((x) => x.paymentMode).filter(Boolean).join("/")}</span></td>
+                        <td colSpan={2} className="px-3 py-2.5"></td>
                         <td className="px-3 py-2.5 text-center bg-red-100/50"><span className="text-sm font-extrabold text-red-600">₹{labItemsList.reduce((s, x) => s + (Number(x.dueAmount) || 0), 0)}</span></td>
                         <td className="px-3 py-2.5 text-center">
                           {labItemsList.reduce((s, x) => s + (Number(x.dueAmount) || 0), 0) > 0 && (
@@ -9151,7 +9912,7 @@ const handleSavePrescription = async () => {
                             <td className="px-3 py-2">
                               <input
                                 type="number"
-                                value={item.price}
+                                value={item.price || ""}
                                 onChange={(e) => handleUpdatePharmacyItemPrice(i, e.target.value)}
                                 disabled={isPaid}
                                 className={`w-16 px-2 py-1.5 text-xs font-bold border rounded ${isPaid
@@ -9220,6 +9981,11 @@ const handleSavePrescription = async () => {
                                   <option key={o.value} value={o.value}>{o.label}</option>
                                 ))}
                               </select>
+                              {item.payments?.length > 1 && (
+                                <div className="mt-1 text-[10px] font-semibold text-gray-500 whitespace-nowrap">
+                                  {item.payments.map((p, k) => <div key={k}>₹{p.amount} {p.mode || "-"}</div>)}
+                                </div>
+                              )}
                             </td>
                             <td className="px-3 py-2 text-center">
                               <span
@@ -9299,12 +10065,13 @@ const handleSavePrescription = async () => {
                           </span>
                         </td>
                         <td className="px-3 py-2.5"></td>
-                        <td className="px-3 py-2.5 text-center">
+                        <td className="px-3 py-2.5 text-left">
                           <span className="text-sm font-extrabold text-emerald-700">
                             ₹{pharmacyItemsList.reduce((s, x) => s + (Number(x.paidAmount) || 0), 0)}
                           </span>
                         </td>
-                        <td colSpan={3} className="px-3 py-2.5"></td>
+                        <td className="px-3 py-2.5 text-left"><span className="text-[11px] font-extrabold text-gray-700 whitespace-nowrap">{pharmacyItemsList.map((x) => x.paymentMode).filter(Boolean).join("/")}</span></td>
+                        <td colSpan={2} className="px-3 py-2.5"></td>
                         <td className="px-3 py-2.5 text-center bg-red-100/50">
                           <span className="text-sm font-extrabold text-red-600">
                             ₹{pharmacyItemsList.reduce((s, x) => s + (Number(x.dueAmount) || 0), 0)}
@@ -9457,26 +10224,44 @@ const handleSavePrescription = async () => {
                 <button
                   onClick={() => {
                     const updateItems = (list) =>
-                      list.map((item) => {
+                      list.flatMap((item) => {
                         const netAmount = itemNetOf(item);
                         const paidAmount = Number(item.paidAmount) || 0;
                         const dueAmount = Number(item.dueAmount) || 0;
 
-                        if (dueAmount <= 0) return item;
+                        if (dueAmount <= 0) return [item];
+
+                        // ✅ Pehle se kuch paid hai => do alag row: purana paid (apne mode me) + naya due (naye mode me)
+                        if (paidAmount > 0) {
+                          const paidRow = {
+                            ...item,
+                            price: paidAmount, discount: 0, discountType: "₹",
+                            paidAmount, dueAmount: 0, paymentStatus: "Paid",
+                          };
+                          const dueRow = {
+                            ...item,
+                            price: dueAmount, discount: 0, discountType: "₹",
+                            paidAmount: dueAmount, dueAmount: 0, paymentStatus: "Paid",
+                            paymentMode: clearDuePaymentType,
+                            transactionId: clearDueTransactionId,
+                            payments: [], _wasPaid: false,
+                          };
+                          return [paidRow, dueRow];
+                        }
 
                         const newPaidAmount = paidAmount + dueAmount;
                         let newStatus = "Due";
                         if (newPaidAmount >= netAmount) newStatus = "Paid";
                         else if (newPaidAmount > 0) newStatus = "Partial";
 
-                        return {
+                        return [{
                           ...item,
                           paidAmount: newPaidAmount,
                           dueAmount: 0,
                           paymentStatus: newStatus,
                           paymentMode: clearDuePaymentType,
                           transactionId: clearDueTransactionId, // ✅ Txn ID save
-                        };
+                        }];
                       });
 
                     // ✅ Route to correct category list
@@ -9699,6 +10484,11 @@ const handleSavePrescription = async () => {
                                 <option value="">Choose Payment Type</option>
                                 {ITEM_PAYMENT_MODE_OPTIONS.filter(o => o.value !== "N/A").map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}
                               </select>
+                              {svc.payments?.length > 1 && (
+                                <div className="mt-1 text-[10px] font-semibold text-gray-500 whitespace-nowrap">
+                                  {svc.payments.map((p, k) => <div key={k}>₹{p.amount} {p.mode || "-"}</div>)}
+                                </div>
+                              )}
                             </td>
                             <td className="px-3 py-2 text-center">
                               <span
@@ -9756,8 +10546,9 @@ const handleSavePrescription = async () => {
                         <td className="px-3 py-2.5"><span className="text-sm font-extrabold text-blue-800">₹{clinicServicesList.reduce((s, x) => s + (Number(x.price) || 0), 0)}</span></td>
                         <td className="px-3 py-2.5"><span className="text-sm font-extrabold text-rose-700">₹{r2(clinicServicesList.reduce((s, x) => s + itemDiscAmt(x.price, x.discount, x.discountType), 0))}</span></td>
                         <td className="px-3 py-2.5"></td>
-                        <td className="px-3 py-2.5 text-center"><span className="text-sm font-extrabold text-emerald-700">₹{clinicServicesList.reduce((s, x) => s + (Number(x.paidAmount) || 0), 0)}</span></td>
-                        <td colSpan={3} className="px-3 py-2.5"></td>
+                        <td className="px-3 py-2.5 text-left"><span className="text-sm font-extrabold text-emerald-700">₹{clinicServicesList.reduce((s, x) => s + (Number(x.paidAmount) || 0), 0)}</span></td>
+                        <td className="px-3 py-2.5 text-left"><span className="text-[11px] font-extrabold text-gray-700 whitespace-nowrap">{clinicServicesList.map((x) => x.paymentMode).filter(Boolean).join("/")}</span></td>
+                        <td colSpan={2} className="px-3 py-2.5"></td>
                         <td className="px-3 py-2.5 text-center bg-red-100/50"><span className="text-sm font-extrabold text-red-600">₹{clinicServicesList.reduce((s, x) => s + (Number(x.dueAmount) || 0), 0)}</span></td>
                         <td className="px-3 py-2.5 text-center">
                           {clinicServicesList.reduce((s, x) => s + (Number(x.dueAmount) || 0), 0) > 0 && (
@@ -9830,7 +10621,44 @@ const handleSavePrescription = async () => {
                   <label className="block text-[11px] font-bold text-pink-700 uppercase tracking-wider mb-1">
                     BP <span className="text-[9px] font-semibold text-gray-500 normal-case">(mmHg)</span>
                   </label>
-                  <input type="text" value={vitalsData.bp} onChange={(e) => setVitalsData((prev) => ({ ...prev, bp: e.target.value }))} className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+                  {/* ✅ BP: "/" fixed rahega, left (systolic) aur right (diastolic) dono taraf koi bhi digits */}
+                  {(() => {
+                    const [sys = "", dia = ""] = String(vitalsData.bp || "").split("/");
+                    const setBp = (ns, nd) => setVitalsData((prev) => ({ ...prev, bp: (ns || nd) ? (nd ? `${ns}/${nd}` : ns) : "" }));
+                    return (
+                      <div data-bp style={{ justifyContent: "flex-start", textAlign: "left" }} className="w-full flex items-end justify-start text-left bg-white border border-gray-300 rounded-lg px-3 pt-1 pb-1.5 text-sm focus-within:border-pink-500 focus-within:ring-2 focus-within:ring-pink-500/20">
+                        <div className="flex flex-col items-start">
+                          <span className="text-[9px] font-semibold text-gray-400 leading-none mb-0.5" title="Systolic (upper)">Upper</span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={sys}
+                            onChange={(e) => setBp(e.target.value.replace(/\D/g, ""), dia)}
+                            onKeyDown={(e) => {
+                              if (e.key === "/") { e.preventDefault(); e.currentTarget.closest("[data-bp]")?.querySelectorAll("input")[1]?.focus(); }
+                            }}
+                            style={{ width: `${Math.max(sys.length, 3)}ch`, textAlign: "left" }}
+                            className="min-w-0 text-left bg-transparent outline-none"
+                          />
+                        </div>
+                        <span className="px-2 text-lg leading-none font-black text-gray-900 select-none pb-0.5">/</span>
+                        <div className="flex flex-col items-start flex-1 min-w-0">
+                          <span className="text-[9px] font-semibold text-gray-400 leading-none mb-0.5" title="Diastolic (lower)">Lower</span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={dia}
+                            onChange={(e) => setBp(sys, e.target.value.replace(/\D/g, ""))}
+                            onKeyDown={(e) => {
+                              if (e.key === "Backspace" && !dia) { e.preventDefault(); e.currentTarget.closest("[data-bp]")?.querySelectorAll("input")[0]?.focus(); }
+                            }}
+                            style={{ textAlign: "left" }}
+                            className="w-full min-w-0 text-left bg-transparent outline-none"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-pink-700 uppercase tracking-wider mb-1">
@@ -9895,7 +10723,7 @@ const handleSavePrescription = async () => {
               </div>
               <div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto">
                 <label className="block text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-2">Select New Status</label>
-                {BOOKING_STATUS_OPTIONS.map((st) => {
+                {BOOKING_STATUS_CHANGE_OPTIONS.map((st) => {
                   const isActive_ = st.value === statusModalBooking.status;
                   const colors = getStatusColors(st.value);
                   return (
@@ -9916,6 +10744,35 @@ const handleSavePrescription = async () => {
               </div>
               <div className="flex justify-end px-5 py-3 border-t bg-gray-50/50">
                 <button onClick={() => { setShowStatusModal(false); setStatusModalBooking(null); }} className="px-4 py-2 rounded-lg text-xs font-bold bg-gray-200 hover:bg-gray-300 text-gray-700 transition-colors">Cancel</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ✅ Home Collection amount picker */}
+        {hcPicker && (
+          <div className="fixed inset-0 z-[1000001] flex items-center justify-center bg-black/40 p-4" onClick={() => setHcPicker(null)}>
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xs p-4" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-extrabold text-purple-700 flex items-center gap-2"><FaHome className="w-4 h-4" /> Home Collection</h3>
+                <button type="button" onClick={() => setHcPicker(null)} className="text-gray-400 hover:text-gray-600"><FaTimes className="w-4 h-4" /></button>
+              </div>
+              <p className="text-[11px] text-gray-500 mb-3">Amount select karo (table me aane ke baad edit kar sakte ho)</p>
+              <div className="grid grid-cols-2 gap-2">
+                {[150, 200, 300, 400].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => {
+                      if (hcPicker === "lab") handleAddLabItem(true, amt);
+                      else addCatItem(true, amt);
+                      setHcPicker(null);
+                    }}
+                    className="py-3 rounded-xl text-base font-extrabold text-purple-700 bg-purple-50 border border-purple-300 hover:bg-purple-600 hover:text-white transition-colors"
+                  >
+                    ₹{amt}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
