@@ -2425,8 +2425,6 @@
 // };
 
 // export default Sidebar;
-
-
 import axios from "axios";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -2434,6 +2432,13 @@ import { useLocation, useNavigate } from "react-router-dom";
 const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
   const [currentPage, setCurrentPage] = useState("Dashboard");
   const [activeItem, setActiveItem] = useState("/dashboard");
+
+  // Membership products (section-wise menu)
+  const [membershipProducts, setMembershipProducts] = useState([]);
+  const [isMembershipPlan, setIsMembershipPlan] = useState(false);
+  const [openSections, setOpenSections] = useState({});
+  const [openNested, setOpenNested] = useState({});
+  const [planLoading, setPlanLoading] = useState(true);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -2455,12 +2460,113 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
       "/doctor-management": "Doctor Profiles",
       "/services": "Services",
       "/letterhead": "Letter Head",
-      "/retailpharmacy": "Cash Closing",
-      "/finalretailpharmacysummary": "Cash Reconciliation",
+      "/op-settings": "Settings",
       "/my-plans": "My Plans",
+
+      // Employees
+      "/employeelist": "All Employees",
+      "/addemployee": "Add Employee",
+      "/employee-locations": "Employee Location",
+
+      // Attendance
+      "/attedancesummary": "Attendance Summary",
+      "/attendancelist": "Attendance Records",
+      "/today-attendance": "Today Attendance",
+      "/absent-today": "Absent Today",
+      "/late-today": "Late Today",
+      "/regularization": "Regularization",
+
+      // Requests
+      "/leavelist": "Leave List",
+      "/comp-off-requests": "Comp Off Requests",
+      "/permissions": "Permissions",
+      "/ot-claims": "OT Claims",
+
+      // Admin
+      "/payroll-dashboard": "Payroll Dashboard",
+      "/payroll": "Payroll",
+      "/all-expensives": "Expenses",
+      "/all-other-expensives": "Other Expenses",
+      "/useractivity": "User Activity",
+      "/useraccess": "User Access",
+      "/shift": "Shifts",
+      "/week-off": "Rosters",
+
+      // Location / Events / Holidays
+      "/locationlist": "Location",
+      "/events": "Events",
+      "/holidays-calendar": "Holidays",
     };
     return pathMap[path] || "Dashboard";
   };
+
+  // ─────────────────────────────────────────────
+  // Fetch client plan (membership detection)
+  // ─────────────────────────────────────────────
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchMyPlan = async () => {
+      setPlanLoading(true);
+      try {
+        let clientId = "";
+
+        try {
+          const rawUser = localStorage.getItem("timelyUser");
+          if (rawUser) {
+            const parsed = JSON.parse(rawUser);
+            clientId = parsed?.clientId || parsed?.clientID || "";
+          }
+        } catch {
+          // ignore
+        }
+
+        if (!clientId) {
+          clientId = localStorage.getItem("clientId") || "";
+        }
+
+        if (!clientId) {
+          setPlanLoading(false);
+          return;
+        }
+
+        const res = await axios.get(
+          `http://localhost:5001/api/clients/myplan/${clientId}?clientId=${clientId}`
+        );
+
+        const data = res.data;
+
+        if (!cancelled && data?.success && data?.data) {
+          const activePlan = data.data.activePlan;
+          const planId = activePlan?.planId || "";
+
+          if (planId === "timely-membership") {
+            setIsMembershipPlan(true);
+
+            // ✅ "Manageable clinic website" section hata do
+            const filtered = (activePlan?.products || []).filter(
+              (p) =>
+                String(p.label || "").toLowerCase() !==
+                "manageable clinic website"
+            );
+            setMembershipProducts(filtered);
+          } else {
+            setIsMembershipPlan(false);
+            setMembershipProducts([]);
+          }
+        }
+      } catch (err) {
+        // silently ignore — fallback flat menu
+      } finally {
+        if (!cancelled) setPlanLoading(false);
+      }
+    };
+
+    fetchMyPlan();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Desktop Hover Expand/Collapse
   const handleMouseEnterSidebar = () => {
@@ -2489,23 +2595,155 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
 
   const isActive = (path) => activeItem === path;
 
-  // ✅ Flat list — no dropdowns
-  const elements = [
+  // ─────────────────────────────────────────────
+  // Toggle section (sub-items open/close)
+  // ─────────────────────────────────────────────
+  const toggleSection = (label) => {
+    setOpenSections((prev) => ({
+      ...prev,
+      [label]: !prev[label],
+    }));
+  };
+
+  // Nested toggle
+  const toggleNested = (key) => {
+    setOpenNested((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  };
+
+  // ─────────────────────────────────────────────
+  // OPD SUB-SECTION ITEMS
+  // ─────────────────────────────────────────────
+  const opdSubItems = [
     { icon: <i className="ri-dashboard-line"></i>, name: "OP Dashboard", path: "/op-dashboard" },
     { icon: <i className="ri-hospital-line"></i>, name: "WalkIn OP", path: "/op-management" },
     { icon: <i className="ri-calendar-check-line"></i>, name: "Online Bookings", path: "/bookings" },
     { icon: <i className="ri-user-settings-line"></i>, name: "Customer Management", path: "/referral-management" },
-    // { icon: <i className="ri-file-list-3-line"></i>, name: "Customer Bookings", path: "/referral-bookings" },
     { icon: <i className="ri-time-line"></i>, name: "Appointment Slots", path: "/appointment-slots" },
     { icon: <i className="ri-stethoscope-line"></i>, name: "Doctor Profiles", path: "/doctor-management" },
     { icon: <i className="ri-service-line"></i>, name: "Services", path: "/services" },
     { icon: <i className="ri-mail-open-line"></i>, name: "Letter Head", path: "/letterhead" },
-    // { icon: <i className="ri-store-3-line"></i>, name: "Cash Closing", path: "/retailpharmacy" },
-    // { icon: <i className="ri-file-shield-2-line"></i>, name: "Cash Reconciliation", path: "/finalretailpharmacysummary" },
+  ];
+
+  // ─────────────────────────────────────────────
+  // HRMS nested items
+  // ─────────────────────────────────────────────
+  const employeesNestedItems = [
+    {
+      name: "All Employees",
+      path: "/employeelist",
+      icon: <i className="ri-group-line"></i>,
+    },
+    {
+      name: "Add Employee",
+      path: "/addemployee",
+      icon: <i className="ri-user-add-line"></i>,
+    },
+    {
+      name: "Employee Location",
+      path: "/employee-locations",
+      icon: <i className="ri-map-pin-line"></i>,
+    },
+  ];
+
+  const attendanceNestedItems = [
+    { name: "Attendance Summary", path: "/attedancesummary" },
+    { name: "Attendance Records", path: "/attendancelist" },
+    { name: "Today Attendance", path: "/today-attendance" },
+    { name: "Absent Today", path: "/absent-today" },
+    { name: "Late Today", path: "/late-today" },
+    { name: "Regularization", path: "/regularization" },
+  ];
+
+  const requestsNestedItems = [
+    { name: "Leave List", path: "/leavelist" },
+    { name: "Comp Off Requests", path: "/comp-off-requests" },
+    { name: "Permissions", path: "/permissions" },
+    { name: "OT Claims", path: "/ot-claims" },
+  ];
+
+  const adminNestedItems = [
+    { name: "Payroll Dashboard", path: "/payroll-dashboard" },
+    { name: "Payroll", path: "/payroll" },
+    { name: "Expenses", path: "/all-expensives" },
+    { name: "Other Expenses", path: "/all-other-expensives" },
+    { name: "User Activity", path: "/useractivity" },
+    { name: "User Access", path: "/useraccess" },
+    { name: "Shifts", path: "/shift" },
+    { name: "Rosters", path: "/week-off" },
+  ];
+
+  const locationNestedItems = [
+    { name: "Location List", path: "/locationlist" },
+  ];
+
+  const eventsNestedItems = [
+    { name: "Events", path: "/events" },
+  ];
+
+  const holidaysNestedItems = [
+    { name: "Holidays Calendar", path: "/holidays-calendar" },
+  ];
+
+  // ─────────────────────────────────────────────
+  // FLAT MENU (Solo plan / default)
+  // ─────────────────────────────────────────────
+  const flatElements = [
+    { icon: <i className="ri-dashboard-line"></i>, name: "OP Dashboard", path: "/op-dashboard" },
+    { icon: <i className="ri-hospital-line"></i>, name: "WalkIn OP", path: "/op-management" },
+    { icon: <i className="ri-calendar-check-line"></i>, name: "Online Bookings", path: "/bookings" },
+    { icon: <i className="ri-user-settings-line"></i>, name: "Customer Management", path: "/referral-management" },
+    { icon: <i className="ri-time-line"></i>, name: "Appointment Slots", path: "/appointment-slots" },
+    { icon: <i className="ri-stethoscope-line"></i>, name: "Doctor Profiles", path: "/doctor-management" },
+    { icon: <i className="ri-service-line"></i>, name: "Services", path: "/services" },
+    { icon: <i className="ri-mail-open-line"></i>, name: "Letter Head", path: "/letterhead" },
     { icon: <i className="ri-settings-3-line"></i>, name: "Settings", path: "/op-settings" },
     { icon: <i className="ri-vip-crown-2-line"></i>, name: "My Plans", path: "/my-plans" },
     { icon: <i className="ri-logout-box-r-line"></i>, name: "Logout", action: handleLogout },
   ];
+
+  // ─────────────────────────────────────────────
+  // MEMBERSHIP SECTION-WISE MENU
+  // ─────────────────────────────────────────────
+  const membershipSections = membershipProducts.map((prod, idx) => {
+    const label = prod.label || "Section";
+    const lower = label.toLowerCase();
+    const isOpd = lower.includes("opd");
+    const isHrms = lower.includes("hrms") || lower.includes("employee");
+
+    return {
+      key: label || `section-${idx}`,
+      label,
+      icon: getSectionIcon(label),
+      isOpd,
+      isHrms,
+      subItems: isOpd
+        ? opdSubItems.map((s) => ({
+            name: s.name,
+            path: s.path,
+            icon: s.icon,
+          }))
+        : isHrms
+        ? [] // HRMS ke backend text subItems hide
+        : (Array.isArray(prod.subItems) ? prod.subItems : []).map((sub) => ({
+            name: sub,
+            path: null,
+            icon: null,
+          })),
+      groupTitle: prod.groupTitle || "",
+    };
+  });
+
+  function getSectionIcon(label = "") {
+    const l = label.toLowerCase();
+    if (l.includes("opd")) return <i className="ri-hospital-line"></i>;
+    if (l.includes("hrms") || l.includes("employee")) return <i className="ri-team-line"></i>;
+    if (l.includes("camp")) return <i className="ri-megaphone-line"></i>;
+    if (l.includes("hiring") || l.includes("job")) return <i className="ri-user-add-line"></i>;
+    return <i className="ri-apps-line"></i>;
+  }
 
   const handleItemClick = (path, action) => {
     if (path) {
@@ -2520,6 +2758,90 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
     if (onLinkClick) {
       onLinkClick();
     }
+  };
+
+  const handleSubItemClick = (sub) => {
+    if (sub.path) {
+      navigate(sub.path);
+    }
+    if (isMobile) {
+      setIsCollapsed(true);
+    }
+    if (onLinkClick) {
+      onLinkClick();
+    }
+  };
+
+  // ─────────────────────────────────────────────
+  // Generic nested block renderer
+  // ─────────────────────────────────────────────
+  const renderNestedBlock = ({ title, icon, openKey, isOpen, items }) => {
+    return (
+      <div className="mt-1">
+        <div
+          onClick={() => toggleNested(openKey)}
+          className={`group flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-all ${
+            isOpen
+              ? "bg-blue-50/70 text-[#175cd3]"
+              : "text-gray-600 hover:bg-blue-50/60 hover:text-[#175cd3]"
+          }`}
+        >
+          <span
+            className={`text-[13px] ${
+              isOpen ? "text-[#175cd3]" : "text-gray-400 group-hover:text-[#175cd3]"
+            }`}
+          >
+            {icon}
+          </span>
+          <span className="text-[13px] font-medium truncate">{title}</span>
+          <span className="ml-auto text-gray-400">
+            <i
+              className={`ri-arrow-down-s-line transition-transform duration-200 ${
+                isOpen ? "rotate-180" : ""
+              }`}
+            ></i>
+          </span>
+        </div>
+
+        {isOpen && (
+          <div className="ml-4 mt-0.5 pl-3 border-l border-gray-200 space-y-0.5">
+            {items.map((item, idx) => {
+              const active = isActive(item.path);
+              return (
+                <div
+                  key={idx}
+                  onClick={() => handleSubItemClick(item)}
+                  className={`group flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-all ${
+                    active
+                      ? "bg-[#175cd3] text-white shadow-sm"
+                      : "text-gray-500 hover:bg-blue-50/60 hover:text-[#175cd3]"
+                  }`}
+                >
+                  {item.icon ? (
+                    <span
+                      className={`text-[13px] ${
+                        active ? "text-white" : "text-gray-400 group-hover:text-[#175cd3]"
+                      }`}
+                    >
+                      {item.icon}
+                    </span>
+                  ) : (
+                    <span
+                      className={`w-1 h-1 rounded-full ${
+                        active ? "bg-white" : "bg-gray-300 group-hover:bg-[#175cd3]"
+                      }`}
+                    ></span>
+                  )}
+                  <span className="text-[13px] font-normal truncate">
+                    {item.name}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -2600,7 +2922,7 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
           )}
         </div>
 
-        {/* Menu — flat links only */}
+        {/* Menu */}
         <nav
           className="sidebar-nav flex-1 px-2 py-3 space-y-0.5 overflow-y-auto"
           style={{
@@ -2611,42 +2933,271 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
             maxHeight: "calc(100vh - 120px)",
           }}
         >
-          {elements.map((item, idx) => (
-            <div
-              key={idx}
-              onClick={() => handleItemClick(item.path, item.action)}
-              className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer sidebar-item ${
-                isActive(item.path)
-                  ? "active-gradient text-white shadow-md"
-                  : "text-gray-600 hover:bg-blue-50/80 hover:text-[#175cd3] hover:shadow-sm"
-              }`}
-              title={isCollapsed ? item.name : ""}
-            >
-              <span
-                className={`text-base transition-all duration-200 ${
-                  isActive(item.path)
-                    ? "text-white"
-                    : "text-gray-500 group-hover:text-[#175cd3] group-hover:scale-110"
-                }`}
-              >
-                {item.icon}
-              </span>
-              {!isCollapsed && (
-                <div className="flex items-center flex-1 min-w-0 gap-1.5">
-                  <span
-                    className={`text-[15px] font-medium leading-tight truncate ${
-                      isActive(item.path) ? "text-white" : "text-gray-700"
-                    }`}
-                  >
-                    {item.name}
-                  </span>
-                  {isActive(item.path) && (
-                    <div className="w-1.5 h-1.5 ml-auto rounded-full bg-white animate-pulse shadow-lg"></div>
-                  )}
+          {/* ─── MEMBERSHIP PLAN: SECTION-WISE ─── */}
+          {isMembershipPlan ? (
+            <>
+              {planLoading ? (
+                <div className="px-3 py-2 text-[11px] text-gray-400">
+                  Loading sections...
+                </div>
+              ) : membershipSections.length > 0 ? (
+                <>
+                  {membershipSections.map((section) => {
+                    const isOpen = !!openSections[section.key];
+
+                    const empKey = `${section.key}__employees`;
+                    const attKey = `${section.key}__attendance`;
+                    const reqKey = `${section.key}__requests`;
+                    const admKey = `${section.key}__admin`;
+                    const locKey = `${section.key}__location`;
+                    const evtKey = `${section.key}__events`;
+                    const holKey = `${section.key}__holidays`;
+
+                    return (
+                      <div key={section.key} className="mb-1">
+                        {/* Section header */}
+                        <div
+                          onClick={() => toggleSection(section.key)}
+                          className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer sidebar-item ${
+                            isOpen
+                              ? "bg-blue-50/80 text-[#175cd3]"
+                              : "text-gray-600 hover:bg-blue-50/80 hover:text-[#175cd3]"
+                          }`}
+                          title={isCollapsed ? section.label : ""}
+                        >
+                          <span
+                            className={`text-base transition-all duration-200 ${
+                              isOpen
+                                ? "text-[#175cd3]"
+                                : "text-gray-500 group-hover:text-[#175cd3] group-hover:scale-110"
+                            }`}
+                          >
+                            {section.icon}
+                          </span>
+
+                          {!isCollapsed && (
+                            <div className="flex items-center flex-1 min-w-0 gap-1.5">
+                              <span
+                                className={`text-[14px] font-medium leading-tight truncate ${
+                                  isOpen ? "text-[#175cd3]" : "text-gray-700"
+                                }`}
+                              >
+                                {section.label}
+                              </span>
+                              <span className="ml-auto text-gray-400">
+                                <i
+                                  className={`ri-arrow-down-s-line transition-transform duration-200 ${
+                                    isOpen ? "rotate-180" : ""
+                                  }`}
+                                ></i>
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Sub-section items */}
+                        {!isCollapsed &&
+                          isOpen &&
+                          (section.subItems.length > 0 || section.isHrms) && (
+                            <div className="ml-6 mt-0.5 pl-3 border-l border-gray-200 space-y-0.5">
+                              {/* Normal subItems (OPD / Camp / Hiring) */}
+                              {section.subItems.map((sub, sIdx) => {
+                                const subActive = sub.path ? isActive(sub.path) : false;
+
+                                return (
+                                  <div
+                                    key={sIdx}
+                                    onClick={() => handleSubItemClick(sub)}
+                                    className={`group flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-all ${
+                                      subActive
+                                        ? "bg-[#175cd3] text-white shadow-sm"
+                                        : "text-gray-500 hover:bg-blue-50/60 hover:text-[#175cd3]"
+                                    }`}
+                                  >
+                                    {sub.icon ? (
+                                      <span
+                                        className={`text-[13px] ${
+                                          subActive
+                                            ? "text-white"
+                                            : "text-gray-400 group-hover:text-[#175cd3]"
+                                        }`}
+                                      >
+                                        {sub.icon}
+                                      </span>
+                                    ) : (
+                                      <span
+                                        className={`w-1 h-1 rounded-full ${
+                                          subActive
+                                            ? "bg-white"
+                                            : "bg-gray-300 group-hover:bg-[#175cd3]"
+                                        }`}
+                                      ></span>
+                                    )}
+                                    <span className="text-[13px] font-normal truncate">
+                                      {sub.name}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+
+                              {/* 👇 HRMS ke andar nested sub-sections */}
+                              {section.isHrms && (
+                                <>
+                                  {renderNestedBlock({
+                                    title: "Employees",
+                                    icon: <i className="ri-team-line"></i>,
+                                    openKey: empKey,
+                                    isOpen: !!openNested[empKey],
+                                    items: employeesNestedItems,
+                                  })}
+
+                                  {renderNestedBlock({
+                                    title: "Attendance",
+                                    icon: <i className="ri-calendar-check-line"></i>,
+                                    openKey: attKey,
+                                    isOpen: !!openNested[attKey],
+                                    items: attendanceNestedItems,
+                                  })}
+
+                                  {renderNestedBlock({
+                                    title: "Requests",
+                                    icon: <i className="ri-file-list-3-line"></i>,
+                                    openKey: reqKey,
+                                    isOpen: !!openNested[reqKey],
+                                    items: requestsNestedItems,
+                                  })}
+
+                                  {renderNestedBlock({
+                                    title: "Admin",
+                                    icon: <i className="ri-admin-line"></i>,
+                                    openKey: admKey,
+                                    isOpen: !!openNested[admKey],
+                                    items: adminNestedItems,
+                                  })}
+
+                                  {renderNestedBlock({
+                                    title: "Location",
+                                    icon: <i className="ri-map-pin-line"></i>,
+                                    openKey: locKey,
+                                    isOpen: !!openNested[locKey],
+                                    items: locationNestedItems,
+                                  })}
+
+                                  {renderNestedBlock({
+                                    title: "Events",
+                                    icon: <i className="ri-calendar-event-line"></i>,
+                                    openKey: evtKey,
+                                    isOpen: !!openNested[evtKey],
+                                    items: eventsNestedItems,
+                                  })}
+
+                                  {renderNestedBlock({
+                                    title: "Holidays",
+                                    icon: <i className="ri-calendar-2-line"></i>,
+                                    openKey: holKey,
+                                    isOpen: !!openNested[holKey],
+                                    items: holidaysNestedItems,
+                                  })}
+                                </>
+                              )}
+                            </div>
+                          )}
+                      </div>
+                    );
+                  })}
+
+                  {/* Divider */}
+                  <div className="my-2 border-t border-gray-100" />
+
+                  {/* Common items: Settings, My Plans, Logout */}
+                  {flatElements
+                    .filter((el) =>
+                      ["Settings", "My Plans", "Logout"].includes(el.name)
+                    )
+                    .map((item, idx) => (
+                      <div
+                        key={idx}
+                        onClick={() => handleItemClick(item.path, item.action)}
+                        className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer sidebar-item ${
+                          isActive(item.path)
+                            ? "active-gradient text-white shadow-md"
+                            : "text-gray-600 hover:bg-blue-50/80 hover:text-[#175cd3] hover:shadow-sm"
+                        }`}
+                        title={isCollapsed ? item.name : ""}
+                      >
+                        <span
+                          className={`text-base transition-all duration-200 ${
+                            isActive(item.path)
+                              ? "text-white"
+                              : "text-gray-500 group-hover:text-[#175cd3] group-hover:scale-110"
+                          }`}
+                        >
+                          {item.icon}
+                        </span>
+                        {!isCollapsed && (
+                          <div className="flex items-center flex-1 min-w-0 gap-1.5">
+                            <span
+                              className={`text-[15px] font-medium leading-tight truncate ${
+                                isActive(item.path)
+                                  ? "text-white"
+                                  : "text-gray-700"
+                              }`}
+                            >
+                              {item.name}
+                            </span>
+                            {isActive(item.path) && (
+                              <div className="w-1.5 h-1.5 ml-auto rounded-full bg-white animate-pulse shadow-lg"></div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                </>
+              ) : (
+                <div className="px-3 py-2 text-[11px] text-gray-400">
+                  No sections found.
                 </div>
               )}
-            </div>
-          ))}
+            </>
+          ) : (
+            /* ─── SOLO PLAN / DEFAULT: FLAT MENU (unchanged) ─── */
+            flatElements.map((item, idx) => (
+              <div
+                key={idx}
+                onClick={() => handleItemClick(item.path, item.action)}
+                className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer sidebar-item ${
+                  isActive(item.path)
+                    ? "active-gradient text-white shadow-md"
+                    : "text-gray-600 hover:bg-blue-50/80 hover:text-[#175cd3] hover:shadow-sm"
+                }`}
+                title={isCollapsed ? item.name : ""}
+              >
+                <span
+                  className={`text-base transition-all duration-200 ${
+                    isActive(item.path)
+                      ? "text-white"
+                      : "text-gray-500 group-hover:text-[#175cd3] group-hover:scale-110"
+                  }`}
+                >
+                  {item.icon}
+                </span>
+                {!isCollapsed && (
+                  <div className="flex items-center flex-1 min-w-0 gap-1.5">
+                    <span
+                      className={`text-[15px] font-medium leading-tight truncate ${
+                        isActive(item.path) ? "text-white" : "text-gray-700"
+                      }`}
+                    >
+                      {item.name}
+                    </span>
+                    {isActive(item.path) && (
+                      <div className="w-1.5 h-1.5 ml-auto rounded-full bg-white animate-pulse shadow-lg"></div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))
+          )}
         </nav>
 
         {/* Footer */}
