@@ -173,7 +173,6 @@ const resolveShiftForPeriod = (assignment, masterShiftMap, monthStr, dateStr = n
     rawWeekwiseShifts = Array.isArray(matchedMonth.weekwiseShifts) ? matchedMonth.weekwiseShifts : [];
     hasActiveForPeriod = Boolean(baseShiftType);
   } else if (monthlySchedules.length > 0 || rangeSchedules.length > 0) {
-    // Employee has month/range-scoped schedules, check if legacy fallback applies or this month is unassigned
     const legacyMonths = Array.isArray(empAsgn.selectedMonths) ? empAsgn.selectedMonths : [];
     const legacyMatchesMonth =
       (assignmentMode === 'monthly' || assignmentMode === 'weekly') &&
@@ -302,15 +301,24 @@ const ShiftManagement = () => {
     isBrakeShift: false
   });
 
+  // ─── CLIENT ID (same pattern as AddLocationPage) ───
+  const [clientId] = useState(() => {
+    const saved =
+      localStorage.getItem("clientId") ||
+      localStorage.getItem("client_id") ||
+      "";
+    return String(saved).trim().toUpperCase();
+  });
+
   const [assignForm, setAssignForm] = useState(() => {
     const now = new Date();
     const mStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     const { startStr, endStr } = getMonthBounds(mStr);
     return {
-      selectedEmployees: [], // [{ employeeId, employeeName, department, designation }]
+      selectedEmployees: [],
       shiftType: '',
       workTypeId: '',
-      assignmentMode: 'standard', // 'standard' | 'weekly' | 'monthly'
+      assignmentMode: 'standard',
       fromDate: startStr,
       toDate: endStr,
       selectedMonths: [],
@@ -342,7 +350,7 @@ const ShiftManagement = () => {
       employeeId: '',
       workTypeId: '',
       shiftType: '',
-      assignmentMode: 'standard', // 'standard' | 'weekly' | 'monthly'
+      assignmentMode: 'standard',
       fromDate: startStr,
       toDate: endStr,
       selectedMonths: [mStr],
@@ -369,7 +377,7 @@ const ShiftManagement = () => {
   const [filterDepartment, setFilterDepartment] = useState('All Departments');
   const [filterDesignation, setFilterDesignation] = useState('All Designations');
   const [filterShiftType, setFilterShiftType] = useState('All Shifts');
-  const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'assigned' | 'unassigned'
+  const [filterStatus, setFilterStatus] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(5);
 
@@ -423,7 +431,10 @@ const ShiftManagement = () => {
       let workspaceLoaded = false;
       try {
         const wsRes = await axios.get(`${API_BASE_URL}/shifts/workspace-data`, {
-          params: noCache ? { noCache: 'true' } : undefined
+          params: {
+            ...(noCache ? { noCache: 'true' } : {}),
+            ...(clientId ? { clientId } : {})
+          }
         });
         if (wsRes.data?.success && wsRes.data.data) {
           const ws = wsRes.data.data;
@@ -487,7 +498,7 @@ const ShiftManagement = () => {
         const [empRes, shiftRes, assignRes, weekOffRes, workTypeRes, workAssignRes] = await Promise.allSettled([
           axios.get(`${API_BASE_URL}/employees/get-employees`),
           axios.get(`${API_BASE_URL}/shifts/master`),
-          axios.get(`${API_BASE_URL}/shifts/assignments`),
+          axios.get(`${API_BASE_URL}/shifts/assignments`, { params: { clientId } }),
           axios.get(`${API_BASE_URL}/shifts/week-off`),
           axios.get(`${API_BASE_URL}/work-types/all`),
           axios.get(`${API_BASE_URL}/work-types/assignments`)
@@ -861,7 +872,6 @@ const ShiftManagement = () => {
         percent: Math.round((item.count / total) * 100)
       }));
 
-    // Compute SVG stroke segments (circumference = 2 * PI * 44 = 276.46)
     const circumference = 2 * Math.PI * 44;
     let cumulative = 0;
     const segments = items.map((item) => {
@@ -1107,6 +1117,7 @@ const ShiftManagement = () => {
       });
 
       const res = await axios.post(`${API_BASE_URL}/shifts/create`, {
+        clientId,                          // ✅ clientId sent
         shiftType: createForm.shiftType,
         shiftName: createForm.shiftName,
         shiftCategory: createForm.shiftCategory,
@@ -1148,7 +1159,6 @@ const ShiftManagement = () => {
       const exStart = existing.assignment.startDate ? String(existing.assignment.startDate).slice(0, 10) : '';
       const exEnd = existing.assignment.endDate ? String(existing.assignment.endDate).slice(0, 10) : '';
       if (exStart && exEnd && (exStart < startDate || exEnd > endDate)) {
-        // Preserve non-overlapping days from prior months/dates before creating the new month's entry
         if (exStart < startDate) {
           await axios.put(`${API_BASE_URL}/work-types/${workTypeId}/assignments/${existing.assignment._id}`, {
             endDate: addDaysStr(startDate, -1)
@@ -1327,6 +1337,7 @@ const ShiftManagement = () => {
       const empName = empDoc?.name || empDoc?.employeeName || selEmp.employeeName;
 
       const shiftRes = await axios.post(`${API_BASE_URL}/shifts/assign`, {
+        clientId,                    // ✅ clientId sent (same as AddLocationPage)
         employeeId: empId,
         employeeName: empName,
         shiftType: primaryShiftType,
@@ -1405,6 +1416,7 @@ const ShiftManagement = () => {
         const curMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
         const validMonths = (assignForm.weekOffSelectedMonths || []).filter((m) => m >= curMonth);
         const woPayload = {
+          clientId,                    // ✅ clientId sent
           selectedEmployees: assignForm.selectedEmployees.map((emp) => ({
             employeeId: emp.employeeId,
             employeeName: emp.employeeName
@@ -3253,7 +3265,7 @@ const ShiftManagement = () => {
               </div>
 
               <form onSubmit={handleAssignShift} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-                {/* Employee Selector (Multi-select with search & dept filter) */}
+                {/* Employee Selector */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wide">
@@ -3446,7 +3458,7 @@ const ShiftManagement = () => {
                   </div>
                 )}
 
-                {/* MODE 2: WEEK-WISE (W1 - W5) */}
+                {/* MODE 2: WEEK-WISE */}
                 {assignForm.assignmentMode === 'weekly' && (
                   <div className="space-y-2.5 p-3 bg-slate-50 rounded-xl border border-slate-200">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -3560,7 +3572,7 @@ const ShiftManagement = () => {
                   </div>
                 )}
 
-                {/* MODE 3: MONTHLY (TARGET MONTHS) */}
+                {/* MODE 3: MONTHLY */}
                 {assignForm.assignmentMode === 'monthly' && (
                   <div className="space-y-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -12,27 +12,36 @@ const LocationListPage = () => {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [showMobileFilters, setShowMobileFilters] = useState(false);
-  
+
+  // ─── CLIENT ID (persisted like other pages) ───
+  const [clientId] = useState(() => {
+    const saved =
+      localStorage.getItem("clientId") ||
+      localStorage.getItem("client_id") ||
+      "";
+    return String(saved).trim().toUpperCase();
+  });
+
   // Search filters
   const [searchTerm, setSearchTerm] = useState("");
-  
+
   // City and State filter states
   const [filterCity, setFilterCity] = useState("");
   const [filterState, setFilterState] = useState("");
   const [showCityFilter, setShowCityFilter] = useState(false);
   const [showStateFilter, setShowStateFilter] = useState(false);
-  
+
   // Pin code filter
   const [filterPinCode, setFilterPinCode] = useState("");
-  
+
   // Unique cities and states
   const [uniqueCities, setUniqueCities] = useState([]);
   const [uniqueStates, setUniqueStates] = useState([]);
-  
+
   // Refs for click outside
   const cityFilterRef = useRef(null);
   const stateFilterRef = useRef(null);
-  
+
   // ─── PERSISTED PAGINATION ───
   const [pagination, setPagination] = useState({
     currentPage: 1,
@@ -83,17 +92,17 @@ const LocationListPage = () => {
   const extractUniqueValues = (locationsData) => {
     const cities = new Set();
     const states = new Set();
-    
+
     locationsData.forEach(loc => {
       const addressParts = loc.fullAddress.split(',');
       if (addressParts.length > 1) {
         const possibleCity = addressParts[addressParts.length - 2]?.trim();
         if (possibleCity && possibleCity.length > 2) cities.add(possibleCity);
       }
-      
+
       const possibleState = addressParts[addressParts.length - 1]?.trim();
       if (possibleState && possibleState.length > 2) states.add(possibleState);
-      
+
       const pinMatch = loc.fullAddress.match(/\b\d{6}\b/);
       if (pinMatch) {
         const beforePin = loc.fullAddress.substring(0, pinMatch.index).trim();
@@ -104,15 +113,23 @@ const LocationListPage = () => {
         }
       }
     });
-    
+
     setUniqueCities(Array.from(cities).sort());
     setUniqueStates(Array.from(states).sort());
   };
 
-  // Fetch all locations
+  // ─── FETCH ALL LOCATIONS (with clientId) ───
   const fetchLocations = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/location/alllocation`);
+      if (!clientId) {
+        setErrorMessage("clientId is required. Please log in again.");
+        setLoading(false);
+        return;
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/location/alllocation/${encodeURIComponent(clientId)}`
+      );
       const data = await response.json();
 
       if (!response.ok) throw new Error(data.message || "Failed to fetch locations");
@@ -122,7 +139,7 @@ const LocationListPage = () => {
       extractUniqueValues(locationsData);
       setFilteredLocations(locationsData);
       setLoading(false);
-      
+
       setPagination(prev => ({
         ...prev,
         totalCount: locationsData.length,
@@ -152,7 +169,7 @@ const LocationListPage = () => {
 
     if (searchTerm.trim()) {
       const term = searchTerm.toLowerCase().trim();
-      filtered = filtered.filter(loc => 
+      filtered = filtered.filter(loc =>
         loc.name?.toLowerCase().includes(term) ||
         loc.fullAddress?.toLowerCase().includes(term)
       );
@@ -286,12 +303,13 @@ const LocationListPage = () => {
     }
   };
 
-  // ─── ACTUAL API CALLS ───
+  // ─── ACTUAL API CALLS (clientId preserved) ───
   const executeDelete = async (id) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/location/deletelocation/${id}`, {
-        method: "DELETE",
-      });
+      const response = await fetch(
+        `${API_BASE_URL}/location/deletelocation/${id}?clientId=${encodeURIComponent(clientId)}`,
+        { method: "DELETE" }
+      );
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Failed to delete location");
       setLocations((prev) => prev.filter((loc) => loc._id !== id));
@@ -304,11 +322,14 @@ const LocationListPage = () => {
   const executeToggleStatus = async (location) => {
     const newStatus = location.status === "inactive" ? "active" : "inactive";
     try {
-      const response = await fetch(`${API_BASE_URL}/location/updatelocation/${location._id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...location, status: newStatus }),
-      });
+      const response = await fetch(
+        `${API_BASE_URL}/location/updatelocation/${location._id}?clientId=${encodeURIComponent(clientId)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...location, status: newStatus, clientId }),
+        }
+      );
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Failed to update status");
 
@@ -342,22 +363,28 @@ const LocationListPage = () => {
     setViewLocation(location);
     setIsViewModalOpen(true);
   };
-  
+
   const navigate = useNavigate();
+
+
   
   const handleUpdate = async (e) => {
     e.preventDefault();
     try {
-      const response = await fetch(`${API_BASE_URL}/location/updatelocation/${editLocation._id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: updatedName,
-          fullAddress: updatedFullAddress,
-          latitude: parseFloat(updatedLatitude),
-          longitude: parseFloat(updatedLongitude),
-        }),
-      });
+      const response = await fetch(
+        `${API_BASE_URL}/location/updatelocation/${editLocation._id}?clientId=${encodeURIComponent(clientId)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clientId,          // 👈 sirf ye line add karo
+            name: updatedName,
+            fullAddress: updatedFullAddress,
+            latitude: parseFloat(updatedLatitude),
+            longitude: parseFloat(updatedLongitude),
+          }),
+        }
+      );
 
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Failed to update location");
@@ -386,7 +413,7 @@ const LocationListPage = () => {
   return (
     <div className="min-h-screen bg-[#f8fafc] p-4 sm:p-6 lg:p-8 font-sans text-slate-800">
       <main>
-        
+
         {/* Header & Filters (Desktop) */}
         <div className="hidden lg:flex items-center justify-between gap-4 flex-wrap mb-6">
           <div className="flex items-center gap-3">
@@ -419,8 +446,8 @@ const LocationListPage = () => {
               <button
                 onClick={() => setShowCityFilter(!showCityFilter)}
                 className={`flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap ${
-                  filterCity 
-                    ? 'border-indigo-500 text-indigo-700 bg-indigo-50' 
+                  filterCity
+                    ? 'border-indigo-500 text-indigo-700 bg-indigo-50'
                     : 'border-slate-200 text-slate-700 bg-white hover:bg-slate-50'
                 }`}
               >
@@ -428,17 +455,17 @@ const LocationListPage = () => {
                 <span className="truncate max-w-[80px]">{filterCity || "City"}</span>
                 <FiChevronDown className="text-slate-400 text-[10px]" />
               </button>
-              
+
               {showCityFilter && (
                 <div className="absolute z-50 mt-2 w-48 bg-white border border-slate-200 rounded-xl shadow-xl max-h-60 overflow-y-auto">
-                  <div 
+                  <div
                     onClick={() => { setFilterCity(''); setShowCityFilter(false); }}
                     className="px-3 py-2 text-xs font-semibold text-slate-500 border-b border-slate-100 cursor-pointer hover:bg-indigo-50"
                   >
                     All Cities
                   </div>
                   {uniqueCities.map(city => (
-                    <div 
+                    <div
                       key={city}
                       onClick={() => { setFilterCity(city); setShowCityFilter(false); }}
                       className={`px-3 py-2 text-xs cursor-pointer hover:bg-indigo-50 ${
@@ -457,8 +484,8 @@ const LocationListPage = () => {
               <button
                 onClick={() => setShowStateFilter(!showStateFilter)}
                 className={`flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap ${
-                  filterState 
-                    ? 'border-indigo-500 text-indigo-700 bg-indigo-50' 
+                  filterState
+                    ? 'border-indigo-500 text-indigo-700 bg-indigo-50'
                     : 'border-slate-200 text-slate-700 bg-white hover:bg-slate-50'
                 }`}
               >
@@ -466,17 +493,17 @@ const LocationListPage = () => {
                 <span className="truncate max-w-[80px]">{filterState || "State"}</span>
                 <FiChevronDown className="text-slate-400 text-[10px]" />
               </button>
-              
+
               {showStateFilter && (
                 <div className="absolute z-50 mt-2 w-48 bg-white border border-slate-200 rounded-xl shadow-xl max-h-60 overflow-y-auto">
-                  <div 
+                  <div
                     onClick={() => { setFilterState(''); setShowStateFilter(false); }}
                     className="px-3 py-2 text-xs font-semibold text-slate-500 border-b border-slate-100 cursor-pointer hover:bg-indigo-50"
                   >
                     All States
                   </div>
                   {uniqueStates.map(state => (
-                    <div 
+                    <div
                       key={state}
                       onClick={() => { setFilterState(state); setShowStateFilter(false); }}
                       className={`px-3 py-2 text-xs cursor-pointer hover:bg-indigo-50 ${
@@ -706,7 +733,7 @@ const LocationListPage = () => {
             </div>
           </div>
         )}
-        
+
         {errorMessage && (
           <div className="p-4 mb-4 text-sm font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl">
             ❌ {errorMessage}
@@ -721,8 +748,8 @@ const LocationListPage = () => {
             </div>
             <h3 className="text-lg font-bold text-slate-900">No locations found</h3>
             <p className="mt-1 text-sm text-slate-500 max-w-sm">
-              {(searchTerm || filterCity || filterState || filterPinCode) 
-                ? "We couldn't find any locations matching your current filters. Try adjusting them." 
+              {(searchTerm || filterCity || filterState || filterPinCode)
+                ? "We couldn't find any locations matching your current filters. Try adjusting them."
                 : "Get started by adding your first office location to the system."}
             </p>
             {(searchTerm || filterCity || filterState || filterPinCode) && (
@@ -742,8 +769,8 @@ const LocationListPage = () => {
             <div className="overflow-x-auto flex-1">
               <table className="w-full text-sm text-left">
                 {/* OVERRIDE GLOBAL CSS WITH INLINE STYLES TO FORCE HEADER COLOR */}
-                <thead 
-                  style={{ backgroundColor: '#f8fafc' }} 
+                <thead
+                  style={{ backgroundColor: '#f8fafc' }}
                   className="border-b border-slate-200"
                 >
                   <tr>
@@ -975,8 +1002,8 @@ const LocationListPage = () => {
                 <div>
                   <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide mb-1">Status</p>
                   <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wide border ${
-                    viewLocation.status === 'inactive' 
-                      ? 'bg-slate-100 text-slate-600 border-slate-200' 
+                    viewLocation.status === 'inactive'
+                      ? 'bg-slate-100 text-slate-600 border-slate-200'
                       : 'bg-blue-50 text-blue-700 border-blue-200'
                   }`}>
                     {viewLocation.status === 'inactive' ? 'Inactive' : 'Active'}
@@ -1096,8 +1123,8 @@ const LocationListPage = () => {
                 <button
                   onClick={handleConfirmAction}
                   className={`flex-1 py-3 text-xs font-bold text-white transition-colors ${
-                    confirmPopup.actionType === 'delete' 
-                      ? 'bg-rose-600 hover:bg-rose-700' 
+                    confirmPopup.actionType === 'delete'
+                      ? 'bg-rose-600 hover:bg-rose-700'
                       : 'bg-blue-600 hover:bg-blue-700'
                   }`}
                 >

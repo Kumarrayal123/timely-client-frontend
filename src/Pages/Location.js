@@ -17,6 +17,15 @@ const AddLocationPage = () => {
   const [errorMessage, setErrorMessage] = useState("");
   const [loadingLocation, setLoadingLocation] = useState(false);
 
+  // ─── CLIENT ID (persisted like other pages) ───
+  const [clientId] = useState(() => {
+    const saved =
+      localStorage.getItem("clientId") ||
+      localStorage.getItem("client_id") ||
+      "";
+    return String(saved).trim().toUpperCase();
+  });
+
   // ✅ Detect Current Location
   const handleGetCurrentLocation = async () => {
     if (!navigator.geolocation) {
@@ -64,6 +73,12 @@ const AddLocationPage = () => {
     setSuccessMessage("");
     setErrorMessage("");
 
+    // ✅ Validate clientId before submit
+    if (!clientId) {
+      setErrorMessage("❌ clientId is required. Please log in again.");
+      return;
+    }
+
     try {
       const response = await fetch(
         `${API_BASE_URL}/location/add-location`,
@@ -71,6 +86,7 @@ const AddLocationPage = () => {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            clientId,                        // ✅ clientId sent
             name,
             latitude,
             longitude,
