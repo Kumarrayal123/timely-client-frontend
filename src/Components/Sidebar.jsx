@@ -2423,7 +2423,6 @@
 //     </>
 //   );
 // };
-
 // export default Sidebar;
 import axios from "axios";
 import { useEffect, useState } from "react";
@@ -2531,7 +2530,7 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
         }
 
         const res = await axios.get(
-          `http://localhost:5001/api/clients/myplan/${clientId}?clientId=${clientId}`
+          `http://62.72.29.27:6098/api/clients/myplan/${clientId}?clientId=${clientId}`
         );
 
         const data = res.data;
@@ -2628,6 +2627,13 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
   ];
 
   // ─────────────────────────────────────────────
+  // Camp sub items (static)
+  // ─────────────────────────────────────────────
+  const campSubItems = [
+    { name: "Camps", path: null, icon: null },
+  ];
+
+  // ─────────────────────────────────────────────
   // HRMS nested items
   // ─────────────────────────────────────────────
   const employeesNestedItems = [
@@ -2708,17 +2714,26 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
   // MEMBERSHIP SECTION-WISE MENU
   // ─────────────────────────────────────────────
   const membershipSections = membershipProducts.map((prod, idx) => {
-    const label = prod.label || "Section";
-    const lower = label.toLowerCase();
+    const rawLabel = prod.label || "Section";
+    const lower = rawLabel.toLowerCase();
     const isOpd = lower.includes("opd");
     const isHrms = lower.includes("hrms") || lower.includes("employee");
+    const isHiring = lower.includes("hiring");
+    const isCamp = lower.includes("camp");
+
+    // ✅ Hiring ke label se "(basic)" hata do
+    const label = isHiring
+      ? rawLabel.replace(/\s*\(basic\)\s*/i, "").trim()
+      : rawLabel;
 
     return {
-      key: label || `section-${idx}`,
+      key: rawLabel || `section-${idx}`,
       label,
-      icon: getSectionIcon(label),
+      icon: getSectionIcon(rawLabel),
       isOpd,
       isHrms,
+      isHiring,
+      isCamp,
       subItems: isOpd
         ? opdSubItems.map((s) => ({
             name: s.name,
@@ -2727,6 +2742,10 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
           }))
         : isHrms
         ? [] // HRMS ke backend text subItems hide
+        : isHiring
+        ? [] // ✅ Hiring ke backend subItems hide — direct link pe navigate karega
+        : isCamp
+        ? campSubItems // ✅ Camp me sirf "Camps" dikhega
         : (Array.isArray(prod.subItems) ? prod.subItems : []).map((sub) => ({
             name: sub,
             path: null,
@@ -2770,6 +2789,24 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
     if (onLinkClick) {
       onLinkClick();
     }
+  };
+
+  // ✅ Hiring section click → external link
+  const HIRING_URL = "https://ingrainhire.ingrainsystems.com/client-login";
+
+  const handleSectionClick = (section) => {
+    if (section.isHiring) {
+      // Hiring ko click karte hi direct navigate
+      window.open(HIRING_URL, "_blank", "noopener,noreferrer");
+      if (isMobile) {
+        setIsCollapsed(true);
+      }
+      if (onLinkClick) {
+        onLinkClick();
+      }
+      return;
+    }
+    toggleSection(section.key);
   };
 
   // ─────────────────────────────────────────────
@@ -2867,6 +2904,10 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
             background: linear-gradient(135deg, #16A34A 0%, #059669 100%);
             box-shadow: 0 4px 15px rgba(22, 163, 74, 0.3);
           }
+          .hiring-gradient {
+            background: linear-gradient(135deg, #175cd3 0%, #1E3A8A 100%);
+            box-shadow: 0 4px 15px rgba(23, 92, 211, 0.3);
+          }
           .sidebar-item { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
         `}
       </style>
@@ -2957,9 +2998,11 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                       <div key={section.key} className="mb-1">
                         {/* Section header */}
                         <div
-                          onClick={() => toggleSection(section.key)}
+                          onClick={() => handleSectionClick(section)}
                           className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer sidebar-item ${
-                            isOpen
+                            section.isHiring
+                              ? "hiring-gradient text-white shadow-md"
+                              : isOpen
                               ? "bg-blue-50/80 text-[#175cd3]"
                               : "text-gray-600 hover:bg-blue-50/80 hover:text-[#175cd3]"
                           }`}
@@ -2967,7 +3010,9 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                         >
                           <span
                             className={`text-base transition-all duration-200 ${
-                              isOpen
+                              section.isHiring
+                                ? "text-white"
+                                : isOpen
                                 ? "text-[#175cd3]"
                                 : "text-gray-500 group-hover:text-[#175cd3] group-hover:scale-110"
                             }`}
@@ -2979,17 +3024,30 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                             <div className="flex items-center flex-1 min-w-0 gap-1.5">
                               <span
                                 className={`text-[14px] font-medium leading-tight truncate ${
-                                  isOpen ? "text-[#175cd3]" : "text-gray-700"
+                                  section.isHiring
+                                    ? "text-white"
+                                    : isOpen
+                                    ? "text-[#175cd3]"
+                                    : "text-gray-700"
                                 }`}
                               >
                                 {section.label}
                               </span>
-                              <span className="ml-auto text-gray-400">
-                                <i
-                                  className={`ri-arrow-down-s-line transition-transform duration-200 ${
-                                    isOpen ? "rotate-180" : ""
-                                  }`}
-                                ></i>
+                              {/* Hiring section me arrow ki jagah external-link icon */}
+                              <span
+                                className={`ml-auto ${
+                                  section.isHiring ? "text-white" : "text-gray-400"
+                                }`}
+                              >
+                                {section.isHiring ? (
+                                  <i className="ri-external-link-line text-[13px]"></i>
+                                ) : (
+                                  <i
+                                    className={`ri-arrow-down-s-line transition-transform duration-200 ${
+                                      isOpen ? "rotate-180" : ""
+                                    }`}
+                                  ></i>
+                                )}
                               </span>
                             </div>
                           )}
@@ -2998,9 +3056,10 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                         {/* Sub-section items */}
                         {!isCollapsed &&
                           isOpen &&
+                          !section.isHiring &&
                           (section.subItems.length > 0 || section.isHrms) && (
                             <div className="ml-6 mt-0.5 pl-3 border-l border-gray-200 space-y-0.5">
-                              {/* Normal subItems (OPD / Camp / Hiring) */}
+                              {/* Normal subItems (OPD / Camp) */}
                               {section.subItems.map((sub, sIdx) => {
                                 const subActive = sub.path ? isActive(sub.path) : false;
 

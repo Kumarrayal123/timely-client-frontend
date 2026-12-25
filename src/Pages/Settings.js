@@ -71,10 +71,10 @@ const downloadHtmlFile = (html, name) => {
 
 /* ---------- CUSTOM DOC API (prescription / bill PDF save) ---------- */
 
-// Backend base: http://localhost:5001/api/customdoc  (api util ka baseURL = .../api)
+// Backend base: http://62.72.29.27:6098/api/customdoc  (api util ka baseURL = .../api)
 const CUSTOMDOC_BASE = "/customdoc";
 const API_ORIGIN = String(
-  (api && api.defaults && api.defaults.baseURL) || "http://localhost:5001/api"
+  (api && api.defaults && api.defaults.baseURL) || "http://62.72.29.27:6098/api"
 ).replace(/\/api\/?$/, "");
 
 // DB me saved pdfPath (/uploads/...) ko full URL banao
@@ -1020,7 +1020,7 @@ function DesignPrescriptionPanel({
 let res;
 if (editingId) {
   const r = await fetch(
-    `http://localhost:5001/api/customdoc/update-prescriptions/${editingId}`,
+    `http://62.72.29.27:6098/api/customdoc/update-prescriptions/${editingId}`,
     {
       method: "PUT",
       headers: { "x-client-id": clientId },
@@ -1032,7 +1032,7 @@ if (editingId) {
   res = { data };
 } else {
   const r = await fetch(
-    `http://localhost:5001/api/customdoc/custom-prescriptions/${encodeURIComponent(clientId)}`,
+    `http://62.72.29.27:6098/api/customdoc/custom-prescriptions/${encodeURIComponent(clientId)}`,
     {
       method: "POST",
       headers: { "x-client-id": clientId },
@@ -2767,7 +2767,7 @@ const handleBillDelete = async (id) => {
   if (!window.confirm("Is bill ko delete karna hai?")) return;
   try {
     const res = await fetch(
-      `http://localhost:5001/api/customdoc/delete-bills/${id}`,
+      `http://62.72.29.27:6098/api/customdoc/delete-bills/${id}`,
       { method: "DELETE" }
     );
     if (!res.ok) throw new Error((await res.json()).message || "Delete failed");

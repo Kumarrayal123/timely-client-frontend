@@ -1732,8 +1732,8 @@
 //   const nameInputRef = useRef(null);
 //   const searchTimeoutRef = useRef(null);
 
-//   //const API_BASE_INVURL = 'https://api.timelyhealth.in';
-//   const API_BASE_INVURL = 'http://localhost:5001';
+//   //const API_BASE_INVURL = 'http://62.72.29.27:6098';
+//   const API_BASE_INVURL = 'http://62.72.29.27:6098';
 
 
 
@@ -13442,8 +13442,8 @@ export default function OpManagement() {
   const nameInputRef = useRef(null);
   const searchTimeoutRef = useRef(null);
 
-  //const API_BASE_INVURL = 'https://api.timelyhealth.in';
-  const API_BASE_INVURL = 'http://localhost:5001';
+  //const API_BASE_INVURL = 'http://62.72.29.27:6098';
+  const API_BASE_INVURL = 'http://62.72.29.27:6098';
 
 
 

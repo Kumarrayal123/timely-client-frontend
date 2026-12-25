@@ -23,7 +23,7 @@
 //   const fetchLeaves = async () => {
 //     try {
 //       setLoading(true);
-//       const res = await axios.get("https://api.timelyhealth.in/api/leaves/leaves");
+//       const res = await axios.get("http://62.72.29.27:6098/api/leaves/leaves");
 //       const leavesData = res.data.records || res.data || [];
 
 //       // Sort by latest first
@@ -90,7 +90,7 @@
 //     }
 //     try {
 //       await axios.put(
-//         `https://api.timelyhealth.in/api/leaves/updateleaves/${editingRecord._id}`,
+//         `http://62.72.29.27:6098/api/leaves/updateleaves/${editingRecord._id}`,
 //         { status: updatedStatus }
 //       );
 //       alert(`✅ Leave ${updatedStatus} successfully!`);
@@ -623,7 +623,7 @@
 //   const fetchLeaves = async () => {
 //     try {
 //       setLoading(true);
-//       const res = await axios.get("https://api.timelyhealth.in/api/leaves/leaves");
+//       const res = await axios.get("http://62.72.29.27:6098/api/leaves/leaves");
 //       const leavesData = res.data.records || res.data || [];
 //       const sorted = leavesData.sort(
 //         (a, b) => new Date(b.createdAt || b.startDate) - new Date(a.createdAt || a.startDate)
@@ -925,7 +925,7 @@
 //   const [startDateFilter, setStartDateFilter] = useState("");
 //   const [endDateFilter, setEndDateFilter] = useState("");
 
-//   // https://api.timelyhealth.in
+//   // http://62.72.29.27:6098
 
 //   // ✅ Fetch all leaves
 //   const fetchLeaves = async () => {

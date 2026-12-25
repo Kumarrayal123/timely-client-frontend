@@ -474,7 +474,7 @@ const PayrollDashboard = () => {
   const ATTENDANCE_DETAILS_API_URL = `${API_BASE_URL}/attendance/allattendance`;
   const COMPOFF_API_URL = `${API_BASE_URL}/leaves/comp-offs`;
   const APPROVED_OT_API_URL = `${API_BASE_URL}/employees/allotclaimed?status=approved`;
-  const BULK_PAYROLL_API_URL = `https://api.timelyhealth.in/api/attendancesummary/bulk-payroll`;
+  const BULK_PAYROLL_API_URL = `http://62.72.29.27:6098/api/attendancesummary/bulk-payroll`;
 
   useEffect(() => {
     try {

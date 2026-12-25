@@ -24,7 +24,7 @@ import axios from 'axios';
 import "./EmployeeList.css";
 import "./EmployeeDashboard.css";
 
-const API_BASE_URL = 'https://api.timelyhealth.in';
+const API_BASE_URL = 'http://62.72.29.27:6098';
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 
 export default function EmployeeLocations() {

@@ -13,7 +13,7 @@ import TimelyNavbar from '../Components/TimelyNavbar';
 /* ══════════════════════════════════════════════
    API BASE URL
    ══════════════════════════════════════════════ */
-const API_BASE_URL = "http://localhost:5001";
+const API_BASE_URL = "http://62.72.29.27:6098";
 
 /* ══════════════════════════════════════════════
    DUMMY ADD-ONS DATA
@@ -1079,7 +1079,7 @@ export default Price;
 // import TimelyFooter from './TimelyFooter';
 // import TimelyNavbar from '../Components/TimelyNavbar';
 
-// const API_BASE_URL = "https://api.timelyhealth.in";
+// const API_BASE_URL = "http://62.72.29.27:6098";
 
 // /* ══════════════════════════════════════════════
 //    DUMMY ADD-ONS DATA

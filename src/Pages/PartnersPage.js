@@ -29,7 +29,7 @@ const PartnersPage = () => {
   const [formErrors, setFormErrors] = useState({})
 
   // Your backend API endpoint
-  const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5001/api'
+  const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://62.72.29.27:6098/api'
 
   const handleWhatsApp = () => {
     window.open(

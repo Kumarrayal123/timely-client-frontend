@@ -10,7 +10,7 @@ const FALLBACK_IMAGES = [
   'https://images.unsplash.com/photo-1622253692010-333f2da6031d?q=80&w=600&auto=format&fit=crop',
 ];
 
-const API_URL = 'http://localhost:5001/api/doctors/getalldoctors';
+const API_URL = 'http://62.72.29.27:6098/api/doctors/getalldoctors';
 
 /* ─────────────── TIMELY DOCTORS PAGE CONTENT ─────────────── */
 const TimelyDoctors = () => {

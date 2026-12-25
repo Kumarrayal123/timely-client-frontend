@@ -28,7 +28,7 @@
 //     const fetchEmployees = async () => {
 //       try {
 //         const response = await axios.get(
-//           "https://api.timelyhealth.in/api/employees/get-employees"
+//           "http://62.72.29.27:6098/api/employees/get-employees"
 //         );
 //         // We now keep all employees so the user can see/toggle hidden ones
 //         setEmployees(response.data);
@@ -40,7 +40,7 @@
 //     const fetchLocations = async () => {
 //       try {
 //         const response = await axios.get(
-//           "https://api.timelyhealth.in/api/location/alllocation"
+//           "http://62.72.29.27:6098/api/location/alllocation"
 //         );
 //         let locationsData = [];
 //         if (response.data?.locations) {
@@ -94,7 +94,7 @@
 //           status: newStatus
 //         };
 
-//         await axios.put(`https://api.timelyhealth.in/api/employees/update/${emp._id}`, payload);
+//         await axios.put(`http://62.72.29.27:6098/api/employees/update/${emp._id}`, payload);
 
 //         // Update local state
 //         setEmployees(employees.map(e => e._id === emp._id ? { ...e, status: newStatus } : e));
@@ -113,7 +113,7 @@
 //     if (window.confirm("Are you sure you want to delete this employee?")) {
 //       try {
 //         await axios.delete(
-//           `https://api.timelyhealth.in/api/employees/delete-employee/${id}`
+//           `http://62.72.29.27:6098/api/employees/delete-employee/${id}`
 //         );
 //         setEmployees(employees.filter((emp) => emp._id !== id));
 //         alert("✅ Employee deleted successfully!");
@@ -155,7 +155,7 @@
 //     try {
 //       // Backend assign-location endpoint expects coordinates (as seen in AssignLocation.js)
 //       const response = await axios.put(
-//         `https://api.timelyhealth.in/api/employees/assign-location/${selectedEmployeeForLocation.employeeId}`,
+//         `http://62.72.29.27:6098/api/employees/assign-location/${selectedEmployeeForLocation.employeeId}`,
 //         {
 //           name: selectedLoc.name,
 //           latitude: selectedLoc.latitude,
@@ -440,7 +440,7 @@
 //     const fetchEmployees = async () => {
 //       try {
 //         const response = await axios.get(
-//           "https://api.timelyhealth.in/api/employees/get-employees"
+//           "http://62.72.29.27:6098/api/employees/get-employees"
 //         );
 //         setEmployees(response.data);
 //       } catch (error) {
@@ -451,7 +451,7 @@
 //     const fetchLocations = async () => {
 //       try {
 //         const response = await axios.get(
-//           "https://api.timelyhealth.in/api/location/alllocation"
+//           "http://62.72.29.27:6098/api/location/alllocation"
 //         );
 //         let locationsData = [];
 //         if (response.data?.locations) {
@@ -505,7 +505,7 @@
 //           status: newStatus
 //         };
 
-//         await axios.put(`https://api.timelyhealth.in/api/employees/update/${emp._id}`, payload);
+//         await axios.put(`http://62.72.29.27:6098/api/employees/update/${emp._id}`, payload);
 
 //         setEmployees(employees.map(e => e._id === emp._id ? { ...e, status: newStatus } : e));
 //         alert(`✅ Employee status updated to ${newStatus}`);
@@ -523,7 +523,7 @@
 //     if (window.confirm("Are you sure you want to delete this employee?")) {
 //       try {
 //         await axios.delete(
-//           `https://api.timelyhealth.in/api/employees/delete-employee/${id}`
+//           `http://62.72.29.27:6098/api/employees/delete-employee/${id}`
 //         );
 //         setEmployees(employees.filter((emp) => emp._id !== id));
 //         alert("✅ Employee deleted successfully!");
@@ -563,7 +563,7 @@
 //     setLoading(true);
 //     try {
 //       const response = await axios.put(
-//         `https://api.timelyhealth.in/api/employees/assign-location/${selectedEmployeeForLocation.employeeId}`,
+//         `http://62.72.29.27:6098/api/employees/assign-location/${selectedEmployeeForLocation.employeeId}`,
 //         {
 //           name: selectedLoc.name,
 //           latitude: selectedLoc.latitude,
@@ -902,7 +902,7 @@
 //   const [itemsPerPage, setItemsPerPage] = useState(10);
 //   const navigate = useNavigate();
 
-//   const API_BASE_URL = "https://api.timelyhealth.in/api";
+//   const API_BASE_URL = "http://62.72.29.27:6098/api";
 
 //   useEffect(() => {
 //     const fetchEmployees = async () => {
@@ -1558,7 +1558,7 @@
   
 //   const navigate = useNavigate();
 
-//   const API_BASE_URL = "https://api.timelyhealth.in/api";
+//   const API_BASE_URL = "http://62.72.29.27:6098/api";
 
 //   useEffect(() => {
 //     const fetchEmployees = async () => {
@@ -2350,7 +2350,7 @@
   
 //   const navigate = useNavigate();
 
-//   const API_BASE_URL = "https://api.timelyhealth.in/api";
+//   const API_BASE_URL = "http://62.72.29.27:6098/api";
 
 //   useEffect(() => {
 //     const fetchEmployees = async () => {
@@ -3864,8 +3864,8 @@ const EmployeeList = () => {
   
   const navigate = useNavigate();
 
-  const API_BASE_URL = "https://api.timelyhealth.in/api";
-  const FILE_BASE_URL = "https://api.timelyhealth.in";
+  const API_BASE_URL = "http://62.72.29.27:6098/api";
+  const FILE_BASE_URL = "http://62.72.29.27:6098";
 
   useEffect(() => {
     const fetchEmployees = async () => {

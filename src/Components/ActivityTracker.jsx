@@ -31,7 +31,7 @@ const ActivityTracker = () => {
     if (!user) return; // Not logged in
 
     try {
-      await fetch(`${API_BASE_URL || 'https://api.timelyhealth.in'}/user-activity/log`, {
+      await fetch(`${API_BASE_URL || 'http://62.72.29.27:6098'}/user-activity/log`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'

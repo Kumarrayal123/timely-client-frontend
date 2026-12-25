@@ -36,7 +36,7 @@ const Events = () => {
 
       // Aapka naya API endpoint
       const response = await axios.get(
-        `https://api.timelyhealth.in/api/events/company-by-employee?${params.toString()}`
+        `http://62.72.29.27:6098/api/events/company-by-employee?${params.toString()}`
       );
 
       if (response.data.success) {

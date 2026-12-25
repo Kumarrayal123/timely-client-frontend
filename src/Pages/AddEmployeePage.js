@@ -1256,7 +1256,7 @@
 //                     <FaCheck className="text-green-600" />
 //                     <div className="flex-1 min-w-0">
 //                       <p className="text-xs font-semibold text-gray-800 truncate">{panDocumentFileName || "PAN document uploaded"}</p>
-//                       <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `https://api.timelyhealth.in${panDocumentUrl}`}
+//                       <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `http://62.72.29.27:6098${panDocumentUrl}`}
 //                         target="_blank" rel="noreferrer" className="text-[10px] text-blue-600 underline">
 //                         View uploaded file
 //                       </a>
@@ -1307,7 +1307,7 @@
 //                     <FaCheck className="text-green-600" />
 //                     <div className="flex-1 min-w-0">
 //                       <p className="text-xs font-semibold text-gray-800 truncate">{aadharDocumentFileName || "Aadhaar document uploaded"}</p>
-//                       <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `https://api.timelyhealth.in${aadharDocumentUrl}`}
+//                       <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `http://62.72.29.27:6098${aadharDocumentUrl}`}
 //                         target="_blank" rel="noreferrer" className="text-[10px] text-blue-600 underline">
 //                         View uploaded file
 //                       </a>
@@ -2882,7 +2882,7 @@ const AddEmployeePage = () => {
                     <FaCheck className="text-emerald-600" />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-slate-800 truncate">{panDocumentFileName || "PAN document uploaded"}</p>
-                      <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `https://api.timelyhealth.in${panDocumentUrl}`}
+                      <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `http://62.72.29.27:6098${panDocumentUrl}`}
                         target="_blank" rel="noreferrer" className="text-[10px] text-indigo-600 underline">
                         View uploaded file
                       </a>
@@ -2934,7 +2934,7 @@ const AddEmployeePage = () => {
                     <FaCheck className="text-emerald-600" />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-slate-800 truncate">{aadharDocumentFileName || "Aadhaar document uploaded"}</p>
-                      <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `https://api.timelyhealth.in${aadharDocumentUrl}`}
+                      <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `http://62.72.29.27:6098${aadharDocumentUrl}`}
                         target="_blank" rel="noreferrer" className="text-[10px] text-indigo-600 underline">
                         View uploaded file
                       </a>

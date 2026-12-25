@@ -1761,8 +1761,8 @@ export default function Bookings() {
   const nameInputRef = useRef(null);
   const searchTimeoutRef = useRef(null);
 
-  const API_BASE_INVURL = 'https://api.timelyhealth.in';
-  //const API_BASE_INVURL = 'http://localhost:5001';
+  const API_BASE_INVURL = 'http://62.72.29.27:6098';
+  //const API_BASE_INVURL = 'http://62.72.29.27:6098';
 
 
 
@@ -3907,7 +3907,7 @@ export default function Bookings() {
   try {
     // ✅ Alag API: sirf booking status (walkin/show par isOP=true + bookingType backend set karta hai)
     const res = await fetch(
-      `http://localhost:5001/api/appointment-slots/booking-status/${booking._id}`,
+      `http://62.72.29.27:6098/api/appointment-slots/booking-status/${booking._id}`,
       {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },

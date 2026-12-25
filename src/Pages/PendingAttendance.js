@@ -14,7 +14,7 @@ const PendingAttendance = () => {
       // Fetch leaves AND employees to check status
       const [leavesRes, empRes] = await Promise.all([
         axios.get("https://attendancebackend-5cgn.onrender.com/api/leaves/pendingleaves"),
-        axios.get("https://api.timelyhealth.in/employees/get-employees")
+        axios.get("http://62.72.29.27:6098/employees/get-employees")
       ]);
 
       const rawData = leavesRes.data.records || leavesRes.data;

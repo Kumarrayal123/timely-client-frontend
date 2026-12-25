@@ -10,7 +10,7 @@
 //   const fetchShifts = async () => {
 //     try {
 //       setLoading(true);
-//       const res = await axios.get("https://api.timelyhealth.inapi/shifts/all");
+//       const res = await axios.get("http://62.72.29.27:6098api/shifts/all");
 //       setShifts(res.data);
 //     } catch (err) {
 //       alert("❌ Failed to load shifts");
@@ -28,7 +28,7 @@
 //     if (!window.confirm("Are you sure you want to delete this shift?")) return;
 
 //     try {
-//       await axios.delete(`https://api.timelyhealth.inapi/shifts/${id}`);
+//       await axios.delete(`http://62.72.29.27:6098api/shifts/${id}`);
 //       alert("✅ Shift deleted successfully");
 //       fetchShifts();
 //     } catch (err) {

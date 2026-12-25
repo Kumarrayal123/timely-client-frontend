@@ -26,7 +26,7 @@
 //   const fetchDepartments = async () => {
 //     try {
 //       setLoading(true);
-//       const response = await axios.get('https://api.timelyhealth.in/department/all');
+//       const response = await axios.get('http://62.72.29.27:6098/department/all');
       
 //       if (response.data.success) {
 //         setDepartments(response.data.data);
@@ -60,7 +60,7 @@
 //       if (editingDept) {
 //         // Update department
 //         const response = await axios.put(
-//           `https://api.timelyhealth.in/departments/update/${editingDept._id}`,
+//           `http://62.72.29.27:6098/departments/update/${editingDept._id}`,
 //           formData
 //         );
         
@@ -74,7 +74,7 @@
 //       } else {
 //         // Add new department
 //         const response = await axios.post(
-//           'https://api.timelyhealth.in/department/create',
+//           'http://62.72.29.27:6098/department/create',
 //           formData
 //         );
         
@@ -97,7 +97,7 @@
 //     if (!window.confirm(`Are you sure you want to delete "${name}"?`)) return;
 
 //     try {
-//       const response = await axios.delete(`https://api.timelyhealth.in/department/delete/${id}`);
+//       const response = await axios.delete(`http://62.72.29.27:6098/department/delete/${id}`);
       
 //       if (response.data.success) {
 //         setSuccess('Department deleted successfully');

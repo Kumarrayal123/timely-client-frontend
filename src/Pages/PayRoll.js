@@ -1126,7 +1126,7 @@ const PayRoll = () => {
   const ATTENDANCE_SUMMARY_API_URL = `${API_BASE_URL}/attendancesummary/get`;
   const ATTENDANCE_CALCULATE_API_URL = `${API_BASE_URL}/attendancesummary/calculate`;
   const ATTENDANCE_DETAILS_API_URL = `${API_BASE_URL}/attendance/allattendance`;
-  const BULK_PAYROLL_API_URL = `https://api.timelyhealth.in/api/attendancesummary/bulk-payroll`;
+  const BULK_PAYROLL_API_URL = `http://62.72.29.27:6098/api/attendancesummary/bulk-payroll`;
   const LEAVES_API_URL = `${API_BASE_URL}/leaves/leaves?status=approved`;
   const EMPLOYEES_API_URL = `${API_BASE_URL}/employees/get-employees`;
   const UPDATE_PAYROLL_API_URL = `${API_BASE_URL}/attendancesummary/updatePayroll`;
@@ -2301,7 +2301,7 @@ const backendShiftHours = apiRecord.shiftHours ?? emp.shiftHours ?? 9;
         const adminId = localStorage.getItem("adminId") || "admin";
         const adminEmail = localStorage.getItem("adminEmail") || localStorage.getItem("employeeEmail") || "admin@system.com";
 
-        await axios.post("https://api.timelyhealth.in/user-activity/log", {
+        await axios.post("http://62.72.29.27:6098/user-activity/log", {
           userId: adminId,
           userName: adminName,
           userEmail: adminEmail,

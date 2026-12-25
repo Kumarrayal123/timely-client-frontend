@@ -8,7 +8,7 @@
 
 // const OFFICE_COORDS = { lat: 17.445860, lng: 78.387154 };
 // const ONSITE_RADIUS_M = 600;
-// const BASE_URL = "https://api.timelyhealth.in/";
+// const BASE_URL = "http://62.72.29.27:6098/";
 
 // // ✅ Accurate Haversine Formula
 // function getDistanceFromLatLonInMeters(lat1, lon1, lat2, lon2) {
@@ -304,7 +304,7 @@
 
 // const OFFICE_COORDS = { lat: 17.4458661, lng: 78.3849383 };
 // const ONSITE_RADIUS_M = 50;
-// const BASE_URL = "https://api.timelyhealth.in/";
+// const BASE_URL = "http://62.72.29.27:6098/";
 
 // // Haversine formula
 // function haversineDistance(lat1, lon1, lat2, lon2) {
@@ -598,7 +598,7 @@
 
 // const OFFICE_COORDS = { lat: 17.4458661, lng: 78.3849383 };
 // const ONSITE_RADIUS_M = 50;
-// const BASE_URL = "https://api.timelyhealth.in/";
+// const BASE_URL = "http://62.72.29.27:6098/";
 
 // // Haversine formula for distance
 // function haversineDistance(lat1, lon1, lat2, lon2) {
@@ -814,7 +814,7 @@
 
 // import { useEffect, useState } from "react";
 // import { useLocation, useNavigate } from "react-router-dom";
-// const BASE_URL = "https://api.timelyhealth.in//api/attendance";
+// const BASE_URL = "http://62.72.29.27:6098//api/attendance";
 // const OFFICE_COORDS = { lat: 17.448294, lng: 78.391487 };
 // const ONSITE_RADIUS_M = 600;
 
@@ -1031,7 +1031,7 @@
 // import { useEffect, useState } from "react";
 // import { useLocation, useNavigate } from "react-router-dom";
 
-// const BASE_URL = "https://api.timelyhealth.in//api/attendance";
+// const BASE_URL = "http://62.72.29.27:6098//api/attendance";
 // const OFFICE_COORDS = { lat: 17.448294, lng: 78.391487 };
 // const ONSITE_RADIUS_M = 600;
 
@@ -1550,7 +1550,7 @@
 // import { useEffect, useState } from "react";
 // import { useLocation, useNavigate } from "react-router-dom";
 
-// const BASE_URL = "https://api.timelyhealth.in/";
+// const BASE_URL = "http://62.72.29.27:6098/";
 // const ONSITE_RADIUS_M = 50;
 
 // // Haversine formula

@@ -80,8 +80,8 @@ import {
 import "./EmployeeDashboard.css";
 import "./EmployeeLeaves.css";
 
-const API_BASE_URL = "https://api.timelyhealth.in/api/referralcontacts";
-const BASE_API = "https://api.timelyhealth.in/api";
+const API_BASE_URL = "http://62.72.29.27:6098/api/referralcontacts";
+const BASE_API = "http://62.72.29.27:6098/api";
 
 const STATUS_OPTIONS = ["active", "inactive"];
 
