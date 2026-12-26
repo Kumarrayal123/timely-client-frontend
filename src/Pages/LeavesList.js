@@ -2448,6 +2448,7 @@ const LeavesList = () => {
   const [showMobileFilters, setShowMobileFilters] = useState(false);
 
   const [employees, setEmployees] = useState([]);
+  const [clientId, setClientId] = useState("");   // ✅ ADD
 
   // Comp-off requests state
   const [compOffRequests, setCompOffRequests] = useState([]);
@@ -2533,12 +2534,15 @@ const LeavesList = () => {
   const closeConfirm = () => setConfirmDialog((prev) => ({ ...prev, open: false, onConfirm: null }));
 
   const fetchLeaves = async () => {
+      if (!clientId) return;   // ✅ clientId ready hone tak wait
     try {
       setLoading(true);
-      const [leavesRes, empRes] = await Promise.all([
-        axios.get(`${API_BASE_URL}/leaves/leaves`),
-        axios.get(`${API_BASE_URL}/employees/get-employees`)
-      ]);
+const [leavesRes, empRes] = await Promise.all([
+  axios.get(`${API_BASE_URL}/leaves/leaves`),
+  axios.get(`${API_BASE_URL}/employees/get-employees`, {
+    params: { clientId: clientId }
+  })
+]);
 
       const employeesData = empRes.data || [];
       const activeEmployees = employeesData.filter(emp => !isEmployeeHidden(emp));
@@ -2643,10 +2647,41 @@ const LeavesList = () => {
     }
   };
 
-  useEffect(() => {
+
+  // ✅ Step 1: clientId resolve karo
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+  if (!cid) {
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+      }
+    } catch (e) { console.warn("user parse failed", e); }
+  }
+
+  if (!cid) {
+    try {
+      const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        cid = payload.clientId || payload.client_id || "";
+      }
+    } catch (e) { console.warn("token parse failed", e); }
+  }
+
+  console.log("✅ LeavesList clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
+
+useEffect(() => {
+  if (clientId) {
     fetchLeaves();
     fetchCompOffRequests();
-  }, []);
+  }
+}, [clientId]);
 
   const getEmployeeDetails = (employeeId) => {
     const emp = employees.find(e => e.employeeId === employeeId || e._id === employeeId);

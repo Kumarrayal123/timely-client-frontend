@@ -45,6 +45,7 @@ export default function AttendanceList() {
   const [serverRecords, setServerRecords] = useState([]); // only current page
   const [employeeMap, setEmployeeMap] = useState({});
   const [loading, setLoading] = useState(true);
+  const [clientId, setClientId] = useState("");   // ✅ ADD
   const [error, setError] = useState("");
 
   // ── Meta from server ──
@@ -109,6 +110,7 @@ export default function AttendanceList() {
     dept = filterDepartment,
     desig = filterDesignation,
   } = {}) => {
+  if (!clientId) return;   // ✅ clientId ready hone tak wait
     try {
       setLoading(true);
       setError("");
@@ -122,6 +124,8 @@ export default function AttendanceList() {
       if (desig) params.append("designation", desig);
       params.append("page", page);
       params.append("limit", limit);
+      params.append("clientId", clientId);   // ✅ YE LINE ADD KARO
+
 
       const res = await fetch(`${API_BASE_URL}/attendance/page-data?${params}`);
       if (!res.ok) throw new Error("Failed to fetch attendance data");
@@ -145,10 +149,41 @@ export default function AttendanceList() {
     } finally {
       setLoading(false);
     }
-  }, [itemsPerPage, selectedMonth, fromDate, toDate, searchTerm, filterDepartment, filterDesignation]);
+  }, [itemsPerPage, selectedMonth, fromDate, toDate, searchTerm, filterDepartment, filterDesignation, clientId]);
+
+
+  // ✅ Step 1: clientId resolve karo
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+  if (!cid) {
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+      }
+    } catch (e) { console.warn("user parse failed", e); }
+  }
+
+  if (!cid) {
+    try {
+      const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        cid = payload.clientId || payload.client_id || "";
+      }
+    } catch (e) { console.warn("token parse failed", e); }
+  }
+
+  console.log("✅ AttendanceList clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
 
   // Initial load
-  useEffect(() => { fetchPage({ page: 1 }); }, []); // eslint-disable-line
+  useEffect(() => {
+  if (clientId) fetchPage({ page: 1 });
+}, [clientId]); // eslint-disable-line
 
   // ═══════════════════════════════════════════
   // Search + dept + desig → debounced server fetch

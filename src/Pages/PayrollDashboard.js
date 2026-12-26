@@ -238,7 +238,8 @@ const calculateWeekOffData = (
   const totalWeekOffDaysInMonth = weekOffDateSet.size;
 
   const attendanceMap = new Map();
-  (dailyAttendance || []).forEach(record => {
+  const safeAttendance = Array.isArray(dailyAttendance) ? dailyAttendance : [];
+  safeAttendance.forEach(record => {
     if (record.date || record.checkInTime) {
       const dateKey = formatDateLocal(record.date || record.checkInTime);
       let hours = 0;
@@ -329,7 +330,7 @@ const calculateWeekOffData = (
     }
   }
 
-   // ✅ FIX: Week-off cap ab month ki actual week-off dates ke hisaab se
+  // ✅ FIX: Week-off cap ab month ki actual week-off dates ke hisaab se
   //    - 4 Sunday wale month: cap = 4
   //    - 5 Sunday wale month: cap = 5
   const weekOffCap = totalWeekOffDaysInMonth > 0
@@ -435,6 +436,7 @@ const calculateWeekOffData = (
 };
 
 const PayrollDashboard = () => {
+  const [clientId, setClientId] = useState("");   // ✅ ADD
   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -473,8 +475,9 @@ const PayrollDashboard = () => {
   const ATTENDANCE_SUMMARY_API_URL = `${API_BASE_URL}/attendancesummary/get`;
   const ATTENDANCE_DETAILS_API_URL = `${API_BASE_URL}/attendance/allattendance`;
   const COMPOFF_API_URL = `${API_BASE_URL}/leaves/comp-offs`;
-  const APPROVED_OT_API_URL = `${API_BASE_URL}/employees/allotclaimed?status=approved`;
-  const BULK_PAYROLL_API_URL = `http://62.72.29.27:6098/api/attendancesummary/bulk-payroll`;
+  // ✅ clientId ke saath dynamic URL banega
+  const APPROVED_OT_API_URL = `${API_BASE_URL}/employees/allotclaimed?status=approved${clientId ? `&clientId=${clientId}` : ''}`;
+  const BULK_PAYROLL_API_URL = `http://localhost:6098/api/attendancesummary/bulk-payroll`;
 
   useEffect(() => {
     try {
@@ -677,6 +680,7 @@ const PayrollDashboard = () => {
 
   const fetchData = useCallback(async (month = "") => {
     if (isFetchingRef.current) return;
+    if (!clientId) return;   // ✅ clientId ready hone tak wait
     isFetchingRef.current = true;
 
     try {
@@ -688,22 +692,22 @@ const PayrollDashboard = () => {
       const isHistorical = isHistoricalMonth(targetMonth);
       const isCurrent = isCurrentMonth(targetMonth);
 
-      const res = await fetch(`${BULK_PAYROLL_API_URL}?month=${targetMonth}&slim=0`);
+      const res = await fetch(`${BULK_PAYROLL_API_URL}?month=${targetMonth}&slim=0&clientId=${clientId}`);
 
-if (!res.ok) {
-  throw new Error(`API error: ${res.status}`);
-}
+      if (!res.ok) {
+        throw new Error(`API error: ${res.status}`);
+      }
 
-const json = await res.json();
+      const json = await res.json();
 
-if (!json.success) {
-  throw new Error(json.message || "Failed to fetch payroll data");
-}
+      if (!json.success) {
+        throw new Error(json.message || "Failed to fetch payroll data");
+      }
 
-// ✅ Safety check
-if (!json.data) {
-  throw new Error("Backend ne slim=true response bheja hai. URL me slim=0 add karo.");
-}
+      // ✅ Safety check
+      if (!json.data) {
+        throw new Error("Backend ne slim=true response bheja hai. URL me slim=0 add karo.");
+      }
 
       const {
         employees: employeesData,
@@ -780,7 +784,7 @@ if (!json.data) {
         const startDate = new Date(year2, monthNum2 - 1, 1);
         const endDate = new Date(year2, monthNum2, 0);
 
-        const otRes = await fetch(APPROVED_OT_API_URL);
+        const otRes = await fetch(`${API_BASE_URL}/employees/allotclaimed?status=approved&clientId=${clientId}`);
         const otData = await otRes.json();
 
         if (otData.success) {
@@ -862,8 +866,14 @@ if (!json.data) {
         const employeeRole = summary.role || emp.role || emp.designation || '';
         const isMedicalStaff = isMedicalRole(employeeRole);
 
-        const attendanceForEmployee = attendanceByEmployee[emp.employeeId] || [];
-        const weekOffDates = weekOffMap[emp.employeeId] || [];
+        const rawAttendance = attendanceByEmployee?.[emp.employeeId];
+        const attendanceForEmployee = Array.isArray(rawAttendance)
+          ? rawAttendance
+          : (rawAttendance && typeof rawAttendance === 'object' ? Object.values(rawAttendance) : []);
+        const rawWeekOff = weekOffMap?.[emp.employeeId];
+        const weekOffDates = Array.isArray(rawWeekOff)
+          ? rawWeekOff
+          : (rawWeekOff && typeof rawWeekOff === 'object' ? Object.values(rawWeekOff) : []);
 
         const attendanceMapForHoliday = new Map();
         attendanceForEmployee.forEach(record => {
@@ -922,23 +932,23 @@ if (!json.data) {
         );
 
         // ✅ API ka record dhundo (sahi numbers isi se lo)
-const apiRecord = (json.records || []).find(r => r.employeeId === emp.employeeId) || {};
+        const apiRecord = (json.records || []).find(r => r.employeeId === emp.employeeId) || {};
 
-// ✅ STEP 2: salaryForMonth + originalSalary (EK HI BAAR declare)
-  let salaryForMonth = apiRecord.salaryPerMonth ?? emp.salaryPerMonth ?? 0;
-  let originalSalary = apiRecord.originalSalary ?? emp.originalSalary ?? emp.salaryPerMonth ?? 0;
-  let incrementDetails = null;
+        // ✅ STEP 2: salaryForMonth + originalSalary (EK HI BAAR declare)
+        let salaryForMonth = apiRecord.salaryPerMonth ?? emp.salaryPerMonth ?? 0;
+        let originalSalary = apiRecord.originalSalary ?? emp.originalSalary ?? emp.salaryPerMonth ?? 0;
+        let incrementDetails = null;
 
-  // ✅ STEP 3: dailyRate (ab salaryForMonth initialized hai)
-  const dailyRate = salaryForMonth > 0 ? salaryForMonth / daysInMonthValue : 0;
+        // ✅ STEP 3: dailyRate (ab salaryForMonth initialized hai)
+        const dailyRate = salaryForMonth > 0 ? salaryForMonth / daysInMonthValue : 0;
 
-// ✅ present/half days API se lo
-let presentDaysCount = apiRecord.presentDays ?? weekOffData.presentDays ?? summary.presentDays ?? 0;
-let halfDaysCount = apiRecord.halfDayWorking ?? weekOffData.halfDays ?? summary.halfDayWorking ?? 0;
-let totalWorkingDays = apiRecord.totalWorkingDays ?? summary.totalWorkingDays ?? (presentDaysCount + (halfDaysCount * 0.5));
+        // ✅ present/half days API se lo
+        let presentDaysCount = apiRecord.presentDays ?? weekOffData.presentDays ?? summary.presentDays ?? 0;
+        let halfDaysCount = apiRecord.halfDayWorking ?? weekOffData.halfDays ?? summary.halfDayWorking ?? 0;
+        let totalWorkingDays = apiRecord.totalWorkingDays ?? summary.totalWorkingDays ?? (presentDaysCount + (halfDaysCount * 0.5));
 
-// ✅ shiftHours API se lo (yehi asli fix hai — 6.5 aayega)
-const backendShiftHours = apiRecord.shiftHours ?? emp.shiftHours ?? 9;
+        // ✅ shiftHours API se lo (yehi asli fix hai — 6.5 aayega)
+        const backendShiftHours = apiRecord.shiftHours ?? emp.shiftHours ?? 9;
 
         const earnedWeekOffs = weekOffData.earnedWeekOffs;
         const usedWeekOffs = weekOffData.usedWeekOffs;
@@ -949,7 +959,7 @@ const backendShiftHours = apiRecord.shiftHours ?? emp.shiftHours ?? 9;
 
         let defaultWeekOffs = weekOffDates.length || (isConsultant ? 2 : (emp.weekOffPerMonth || 4));
 
-       
+
 
 
         // let presentDaysCount = weekOffData.presentDays ?? summary.presentDays ?? 0;
@@ -1008,10 +1018,10 @@ const backendShiftHours = apiRecord.shiftHours ?? emp.shiftHours ?? 9;
             const checkOut = new Date(record.checkOutTime);
             hoursWorked = (checkOut - checkIn) / (1000 * 60 * 60);
           }
-         if (hoursWorked > backendShiftHours) {
-    calculatedOTHours += (hoursWorked - backendShiftHours);
-  }
-});
+          if (hoursWorked > backendShiftHours) {
+            calculatedOTHours += (hoursWorked - backendShiftHours);
+          }
+        });
 
         if (totalOTHours === 0 && calculatedOTHours > 0) {
           totalOTHours = calculatedOTHours;
@@ -1035,8 +1045,8 @@ const backendShiftHours = apiRecord.shiftHours ?? emp.shiftHours ?? 9;
         } else if (dashboardOTHours !== null && dashboardOTHours > 0) {
           const multiplier = 2;
           const shiftHours = emp.shiftHours || 8;
-        // ✅ NEW
-        const otRatePerHour = backendShiftHours > 0 ? dailyRate / backendShiftHours : 0;
+          // ✅ NEW
+          const otRatePerHour = backendShiftHours > 0 ? dailyRate / backendShiftHours : 0;
           finalOTAmount = dashboardOTHours * otRatePerHour * multiplier;
           otSource = 'dashboard';
         } else {
@@ -1077,13 +1087,13 @@ const backendShiftHours = apiRecord.shiftHours ?? emp.shiftHours ?? 9;
           manualDeductionAmount;
 
         // ✅ NAYA CODE
-const cachedStatus = savedStatusMap[emp.employeeId] || savedStatusMap[cleanEmpId] || savedStatusMap[upperEmpId];
-let paymentStatus = summary.paymentStatus || cachedStatus || "Pending";
+        const cachedStatus = savedStatusMap[emp.employeeId] || savedStatusMap[cleanEmpId] || savedStatusMap[upperEmpId];
+        let paymentStatus = summary.paymentStatus || cachedStatus || "Pending";
 
-// Agar localStorage me manually status update hua hai, toh usko priority do
-if (cachedStatus) {
-  paymentStatus = cachedStatus;
-}
+        // Agar localStorage me manually status update hua hai, toh usko priority do
+        if (cachedStatus) {
+          paymentStatus = cachedStatus;
+        }
 
         const dbStatusTime = summary.statusUpdatedAt || summary.updatedAt || null;
         const localStatusTime = savedStatusTimeMap[emp.employeeId] || savedStatusTimeMap[cleanEmpId] || savedStatusTimeMap[upperEmpId] || null;
@@ -1112,7 +1122,7 @@ if (cachedStatus) {
           otHours: totalOTHours,
           otAmount: Math.round(finalOTAmount),
           hourlyRate: (emp.shiftHours && emp.shiftHours > 0) ? dailyRate / emp.shiftHours : 0,
-          shiftHours: backendShiftHours, 
+          shiftHours: backendShiftHours,
           otSource: otSource,
           hasApprovedOT: approvedOTAmount > 0,
           approvedOTAmount: approvedOTAmount,
@@ -1199,7 +1209,7 @@ if (cachedStatus) {
 
       try {
         localStorage.setItem(`payrollStatusTimeMap_${targetMonth}`, JSON.stringify(savedStatusTimeMap));
-      } catch (e) {}
+      } catch (e) { }
 
       setRecords(processedSalaries);
     } catch (err) {
@@ -1209,12 +1219,41 @@ if (cachedStatus) {
       setLoading(false);
       isFetchingRef.current = false;
     }
-  }, [selectedMonth, filterEmployeesByJoiningDate, processLeavesData]);
+  }, [selectedMonth, filterEmployeesByJoiningDate, processLeavesData, clientId]);
+
+
+  // ✅ Step 1: clientId resolve karo
+  useEffect(() => {
+    let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+    if (!cid) {
+      try {
+        const userStr = localStorage.getItem("user");
+        if (userStr) {
+          const user = JSON.parse(userStr);
+          cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+        }
+      } catch (e) { console.warn("user parse failed", e); }
+    }
+
+    if (!cid) {
+      try {
+        const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+        if (token) {
+          const payload = JSON.parse(atob(token.split('.')[1]));
+          cid = payload.clientId || payload.client_id || "";
+        }
+      } catch (e) { console.warn("token parse failed", e); }
+    }
+
+    console.log("✅ PayrollDashboard clientId:", cid);
+    if (cid) setClientId(cid);
+  }, []);
 
   useEffect(() => {
-    fetchData(selectedMonth);
+    if (clientId) fetchData(selectedMonth);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedMonth]);
+  }, [selectedMonth, clientId]);
 
   const initiateStatusToggle = (employee) => {
     const newStatus = employee.paymentStatus === "Paid" ? "Pending" : "Paid";
@@ -1589,38 +1628,35 @@ if (cachedStatus) {
 
   return (
     <div className="p-4 sm:p-6 bg-[#f8fafc] min-h-screen font-sans text-slate-800 space-y-6">
-      
+
       {/* ── HEADER SECTION ── */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-           <h1 className="emp-dash__greeting text-lg sm:text-xl font-bold whitespace-nowrap">
+          <h1 className="emp-dash__greeting text-lg sm:text-xl font-bold whitespace-nowrap">
             Payroll <span>Dashboard</span>
-            </h1>
+          </h1>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="flex items-center bg-white border border-slate-200 rounded-xl p-1 shadow-xs text-xs font-semibold">
             <button
               onClick={() => setFilterStatus("all")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                filterStatus === "all" ? "bg-slate-900 text-white shadow-xs" : "text-slate-600 hover:bg-slate-50"
-              }`}
+              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${filterStatus === "all" ? "bg-slate-900 text-white shadow-xs" : "text-slate-600 hover:bg-slate-50"
+                }`}
             >
               All ({records.length})
             </button>
             <button
               onClick={() => setFilterStatus("active")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                filterStatus === "active" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-50"
-              }`}
+              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${filterStatus === "active" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-50"
+                }`}
             >
               Active
             </button>
             <button
               onClick={() => setFilterStatus("inactive")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                filterStatus === "inactive" ? "bg-rose-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-50"
-              }`}
+              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${filterStatus === "inactive" ? "bg-rose-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-50"
+                }`}
             >
               Inactive
             </button>
@@ -1658,7 +1694,7 @@ if (cachedStatus) {
 
       {/* ── ROW 1: 8 KPI CARDS ── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-        
+
         <div className="bg-white p-3 rounded-xl border border-slate-200/90 shadow-2xs flex flex-col justify-between hover:shadow-xs transition-all">
           <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">TOTAL EMPLOYEES</span>
           <div className="flex items-center gap-2.5 mt-2">
@@ -1780,12 +1816,12 @@ if (cachedStatus) {
 
       {/* ── ROW 2: 3 ANALYTICS CARDS ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-        
+
         <div className="lg:col-span-4 bg-white p-4 sm:p-5 rounded-xl border border-slate-200/90 shadow-2xs flex flex-col justify-between">
           <h3 className="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-wider mb-3">
             PAYROLL STATUS
           </h3>
-          
+
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 my-auto">
             <div className="w-[145px] h-[145px] relative flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
@@ -1979,292 +2015,285 @@ if (cachedStatus) {
               </span>
             </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="relative">
-              <FaSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[10px]" />
-              <input
-                type="text"
-                placeholder="Search employee..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-7 pr-3 py-1.5 text-xs border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
-              />
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="relative">
+                <FaSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[10px]" />
+                <input
+                  type="text"
+                  placeholder="Search employee..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-7 pr-3 py-1.5 text-xs border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+                />
+              </div>
+
+              <select
+                value={filterDepartment}
+                onChange={(e) => setFilterDepartment(e.target.value)}
+                className="border rounded-lg text-xs p-1.5 text-slate-600 bg-white cursor-pointer outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              >
+                <option value="All">All Departments</option>
+                {uniqueDepts.map(d => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
             </div>
-
-            <select
-              value={filterDepartment}
-              onChange={(e) => setFilterDepartment(e.target.value)}
-              className="border rounded-lg text-xs p-1.5 text-slate-600 bg-white cursor-pointer outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-            >
-              <option value="All">All Departments</option>
-              {uniqueDepts.map(d => (
-                <option key={d} value={d}>{d}</option>
-              ))}
-            </select>
           </div>
-        </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[1400px]">
-            <thead>
-              <tr className="bg-slate-50 border-y border-slate-200">
-                <th className="py-3 px-3 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider">Employee</th>
-                <th className="py-3 px-3 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider">Department</th>
-                <th className="py-3 px-3 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">Present</th>
-                <th className="py-3 px-3 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">Half</th>
-                <th className="py-3 px-3 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">OT Hrs</th>
-                <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Basic</th>
-                <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">HRA</th>
-                <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Allowances</th>
-                <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Holiday</th>
-                <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Comp-off</th>
-                <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">OT (₹)</th>
-                <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">LOP (₹)</th>
-                <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Other Ded.</th>
-                <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Manual Ded.</th>
-                <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Net Salary</th>
-                <th className="py-3 px-3 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">OT Action</th>
-                <th className="py-3 px-3 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">Status</th>
-                <th className="py-3 px-3 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">Status Updated At</th>
-              </tr>
-            </thead>
-            <tbody>
-              {paginatedEmployees.map((emp) => {
-                const otherAllowances = (emp.conveyanceAllowance || 0) + (emp.medicalAllowance || 0) + (emp.performanceAllowance || 0) + (emp.specialAllowance || 0);
-                const otherDeductions = Number(emp.otherDeductions || 0);
-                const isZeroSalary = (emp.finalPay || 0) === 0 || (emp.calculatedSalary || 0) === 0;
-                return (
-                  <tr key={emp.employeeId} className="border-b border-slate-100 hover:bg-slate-50/80 transition">
-                    <td className="p-3 font-semibold text-slate-800 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-[10px]">
-                          {emp.name.charAt(0)}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse min-w-[1400px]">
+              <thead>
+                <tr className="bg-slate-50 border-y border-slate-200">
+                  <th className="py-3 px-3 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider">Employee</th>
+                  <th className="py-3 px-3 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider">Department</th>
+                  <th className="py-3 px-3 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">Present</th>
+                  <th className="py-3 px-3 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">Half</th>
+                  <th className="py-3 px-3 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">OT Hrs</th>
+                  <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Basic</th>
+                  <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">HRA</th>
+                  <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Allowances</th>
+                  <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Holiday</th>
+                  <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Comp-off</th>
+                  <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">OT (₹)</th>
+                  <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">LOP (₹)</th>
+                  <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Other Ded.</th>
+                  <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Manual Ded.</th>
+                  <th className="py-3 px-3 text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider">Net Salary</th>
+                  <th className="py-3 px-3 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">OT Action</th>
+                  <th className="py-3 px-3 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">Status</th>
+                  <th className="py-3 px-3 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">Status Updated At</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paginatedEmployees.map((emp) => {
+                  const otherAllowances = (emp.conveyanceAllowance || 0) + (emp.medicalAllowance || 0) + (emp.performanceAllowance || 0) + (emp.specialAllowance || 0);
+                  const otherDeductions = Number(emp.otherDeductions || 0);
+                  const isZeroSalary = (emp.finalPay || 0) === 0 || (emp.calculatedSalary || 0) === 0;
+                  return (
+                    <tr key={emp.employeeId} className="border-b border-slate-100 hover:bg-slate-50/80 transition">
+                      <td className="p-3 font-semibold text-slate-800 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-[10px]">
+                            {emp.name.charAt(0)}
+                          </div>
+                          <div>
+                            <div className="text-slate-800">{emp.name}</div>
+                            <div className="text-[10px] text-slate-400">{emp.employeeId}</div>
+                          </div>
                         </div>
-                        <div>
-                          <div className="text-slate-800">{emp.name}</div>
-                          <div className="text-[10px] text-slate-400">{emp.employeeId}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="p-3 text-slate-600 whitespace-nowrap">{emp.department}</td>
-                    <td className="p-3 text-center font-bold text-emerald-600">{emp.presentDays || 0}</td>
-                    <td className="p-3 text-center font-bold text-amber-600">{emp.halfDayWorking || 0}</td>
-                    <td className="p-3 text-center font-bold text-blue-600">
-                      {emp.totalOtHours ? emp.totalOtHours.toFixed(1) : "0.0"}
-                    </td>
-                    <td className="p-3 text-right font-semibold text-slate-700 whitespace-nowrap">
-                      {emp.basicPay > 0 ? `₹${emp.basicPay.toLocaleString()}` : "-"}
-                    </td>
-                    <td className="p-3 text-right font-semibold text-slate-700 whitespace-nowrap">
-                      {emp.hra > 0 ? `₹${emp.hra.toLocaleString()}` : "-"}
-                    </td>
-                    <td className="p-3 text-right font-semibold text-slate-700 whitespace-nowrap">
-                      {otherAllowances > 0 ? `₹${otherAllowances.toLocaleString()}` : "-"}
-                    </td>
-                    <td className="p-3 text-right font-bold text-purple-600 whitespace-nowrap">
-                      {emp.holidayAmount > 0 ? (
-                        <span
-                          title={
-                            emp.holidayList && emp.holidayList.length > 0
-                              ? emp.holidayList.map(h => `${h.name} (${h.departments.join(", ")})`).join("\n")
-                              : ""
-                          }
-                        >
-                          ₹{emp.holidayAmount.toLocaleString()}
-                        </span>
-                      ) : (
-                        <span className="text-slate-300">-</span>
-                      )}
-                    </td>
-                    <td className="p-3 text-right font-bold text-teal-600 whitespace-nowrap">
-                      {emp.compOffAmount > 0 ? (
-                        <span title={`${emp.compOffDays} day(s)`}>₹{emp.compOffAmount.toLocaleString()}</span>
-                      ) : "-"}
-                    </td>
-                    <td className="p-3 text-right font-bold text-emerald-600 whitespace-nowrap">
-                      {emp.otAmount > 0 ? (
-                        <span title={emp.otSource === 'approved' ? `Approved: ${emp.approvedOTHours}h` : ''}>
-                          ₹{emp.otAmount.toLocaleString()}
-                        </span>
-                      ) : "-"}
-                    </td>
-                    <td className="p-3 text-right font-semibold text-rose-500 whitespace-nowrap">
-                      {emp.lopAmount > 0 ? `₹${emp.lopAmount.toLocaleString()}` : "-"}
-                    </td>
-                    <td className="p-3 text-right font-semibold text-rose-500 whitespace-nowrap">
-                      {otherDeductions > 0 ? `₹${otherDeductions.toLocaleString()}` : "-"}
-                    </td>
-                    <td className="p-3 text-right font-semibold text-rose-600 whitespace-nowrap">
-                      {emp.manualDeduction > 0 ? `₹${emp.manualDeduction.toLocaleString()}` : "-"}
-                    </td>
-                    <td className="p-3 text-right font-bold text-indigo-600 whitespace-nowrap">₹{emp.finalPay.toLocaleString()}</td>
-                    <td className="p-3 text-center">
-                      {emp.hasApprovedOT ? (
-                        <span
-                          className="px-2 py-1 rounded-md text-[10px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200 whitespace-nowrap"
-                          title={`Approved OT: ${emp.approvedOTHours}h = ₹${emp.approvedOTAmount.toFixed(2)}`}
-                        >
-                          ✓ Approved
-                        </span>
-                      ) : (
-                        <button
-                          onClick={() => handleOpenOTModal(emp)}
-                          className={`px-2 py-1 rounded-md text-[10px] font-bold border cursor-pointer transition-all whitespace-nowrap ${
-                            emp.otAppliedHours !== null && emp.otAppliedHours !== undefined
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-indigo-50 text-indigo-600 border-indigo-200 hover:bg-indigo-100'
-                          }`}
-                        >
-                          {emp.otAppliedHours !== null && emp.otAppliedHours !== undefined
-                            ? `✓ ${emp.otAppliedHours}h`
-                            : '+ Add OT'}
-                        </button>
-                      )}
-                    </td>
-                    <td className="p-3 text-center">
-                      {isZeroSalary ? (
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed whitespace-nowrap">
-                          NA
-                        </span>
-                      ) : (
-                        <button
-                          onClick={() => initiateStatusToggle(emp)}
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold border cursor-pointer hover:opacity-80 transition-all whitespace-nowrap ${
-                            emp.paymentStatus === "Paid"
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-amber-50 text-amber-600 border-amber-200'
-                          }`}
-                        >
-                          {emp.paymentStatus}
-                        </button>
-                      )}
-                    </td>
-                    <td className="p-3 text-center text-slate-500 text-[10px] whitespace-nowrap">
-                      {emp.statusUpdatedAt ? (
-                        <div className="flex items-center justify-center gap-1">
-                          <FaClock className="text-slate-300" />
-                          {formatStatusTime(emp.statusUpdatedAt)}
-                        </div>
-                      ) : (
-                        <span className="text-slate-300">-</span>
-                      )}
+                      </td>
+                      <td className="p-3 text-slate-600 whitespace-nowrap">{emp.department}</td>
+                      <td className="p-3 text-center font-bold text-emerald-600">{emp.presentDays || 0}</td>
+                      <td className="p-3 text-center font-bold text-amber-600">{emp.halfDayWorking || 0}</td>
+                      <td className="p-3 text-center font-bold text-blue-600">
+                        {emp.totalOtHours ? emp.totalOtHours.toFixed(1) : "0.0"}
+                      </td>
+                      <td className="p-3 text-right font-semibold text-slate-700 whitespace-nowrap">
+                        {emp.basicPay > 0 ? `₹${emp.basicPay.toLocaleString()}` : "-"}
+                      </td>
+                      <td className="p-3 text-right font-semibold text-slate-700 whitespace-nowrap">
+                        {emp.hra > 0 ? `₹${emp.hra.toLocaleString()}` : "-"}
+                      </td>
+                      <td className="p-3 text-right font-semibold text-slate-700 whitespace-nowrap">
+                        {otherAllowances > 0 ? `₹${otherAllowances.toLocaleString()}` : "-"}
+                      </td>
+                      <td className="p-3 text-right font-bold text-purple-600 whitespace-nowrap">
+                        {emp.holidayAmount > 0 ? (
+                          <span
+                            title={
+                              emp.holidayList && emp.holidayList.length > 0
+                                ? emp.holidayList.map(h => `${h.name} (${h.departments.join(", ")})`).join("\n")
+                                : ""
+                            }
+                          >
+                            ₹{emp.holidayAmount.toLocaleString()}
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">-</span>
+                        )}
+                      </td>
+                      <td className="p-3 text-right font-bold text-teal-600 whitespace-nowrap">
+                        {emp.compOffAmount > 0 ? (
+                          <span title={`${emp.compOffDays} day(s)`}>₹{emp.compOffAmount.toLocaleString()}</span>
+                        ) : "-"}
+                      </td>
+                      <td className="p-3 text-right font-bold text-emerald-600 whitespace-nowrap">
+                        {emp.otAmount > 0 ? (
+                          <span title={emp.otSource === 'approved' ? `Approved: ${emp.approvedOTHours}h` : ''}>
+                            ₹{emp.otAmount.toLocaleString()}
+                          </span>
+                        ) : "-"}
+                      </td>
+                      <td className="p-3 text-right font-semibold text-rose-500 whitespace-nowrap">
+                        {emp.lopAmount > 0 ? `₹${emp.lopAmount.toLocaleString()}` : "-"}
+                      </td>
+                      <td className="p-3 text-right font-semibold text-rose-500 whitespace-nowrap">
+                        {otherDeductions > 0 ? `₹${otherDeductions.toLocaleString()}` : "-"}
+                      </td>
+                      <td className="p-3 text-right font-semibold text-rose-600 whitespace-nowrap">
+                        {emp.manualDeduction > 0 ? `₹${emp.manualDeduction.toLocaleString()}` : "-"}
+                      </td>
+                      <td className="p-3 text-right font-bold text-indigo-600 whitespace-nowrap">₹{emp.finalPay.toLocaleString()}</td>
+                      <td className="p-3 text-center">
+                        {emp.hasApprovedOT ? (
+                          <span
+                            className="px-2 py-1 rounded-md text-[10px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200 whitespace-nowrap"
+                            title={`Approved OT: ${emp.approvedOTHours}h = ₹${emp.approvedOTAmount.toFixed(2)}`}
+                          >
+                            ✓ Approved
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => handleOpenOTModal(emp)}
+                            className={`px-2 py-1 rounded-md text-[10px] font-bold border cursor-pointer transition-all whitespace-nowrap ${emp.otAppliedHours !== null && emp.otAppliedHours !== undefined
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-indigo-50 text-indigo-600 border-indigo-200 hover:bg-indigo-100'
+                              }`}
+                          >
+                            {emp.otAppliedHours !== null && emp.otAppliedHours !== undefined
+                              ? `✓ ${emp.otAppliedHours}h`
+                              : '+ Add OT'}
+                          </button>
+                        )}
+                      </td>
+                      <td className="p-3 text-center">
+                        {isZeroSalary ? (
+                          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed whitespace-nowrap">
+                            NA
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => initiateStatusToggle(emp)}
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold border cursor-pointer hover:opacity-80 transition-all whitespace-nowrap ${emp.paymentStatus === "Paid"
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-amber-50 text-amber-600 border-amber-200'
+                              }`}
+                          >
+                            {emp.paymentStatus}
+                          </button>
+                        )}
+                      </td>
+                      <td className="p-3 text-center text-slate-500 text-[10px] whitespace-nowrap">
+                        {emp.statusUpdatedAt ? (
+                          <div className="flex items-center justify-center gap-1">
+                            <FaClock className="text-slate-300" />
+                            {formatStatusTime(emp.statusUpdatedAt)}
+                          </div>
+                        ) : (
+                          <span className="text-slate-300">-</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {paginatedEmployees.length === 0 && (
+                  <tr>
+                    <td colSpan="18" className="text-center p-8 text-slate-400 font-semibold">
+                      No employee records found matching current criteria.
                     </td>
                   </tr>
-                );
-              })}
-              {paginatedEmployees.length === 0 && (
-                <tr>
-                  <td colSpan="18" className="text-center p-8 text-slate-400 font-semibold">
-                    No employee records found matching current criteria.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                )}
+              </tbody>
+            </table>
+          </div>
 
-        {/* ✅ PAGINATION FOOTER (NEW) */}
-        {filteredEmployeesList.length > 0 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 mt-2 border-t border-slate-200">
-            <div className="flex items-center gap-2 text-[11px] text-slate-500 font-medium">
-              <span>
-                Showing <span className="font-bold text-slate-700">{indexOfFirst + 1}</span>–
-                <span className="font-bold text-slate-700">
-                  {Math.min(indexOfLast, filteredEmployeesList.length)}
-                </span>{" "}
-                of <span className="font-bold text-slate-700">{filteredEmployeesList.length}</span> records
-              </span>
-              <span className="hidden sm:inline text-slate-300">|</span>
-              <div className="flex items-center gap-1.5">
-                <span className="hidden sm:inline">Rows per page:</span>
-                <select
-                  value={itemsPerPage}
-                  onChange={(e) => {
-                    setItemsPerPage(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  className="border rounded-md text-[11px] px-1.5 py-0.5 text-slate-600 bg-white cursor-pointer outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-semibold"
+          {/* ✅ PAGINATION FOOTER (NEW) */}
+          {filteredEmployeesList.length > 0 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 mt-2 border-t border-slate-200">
+              <div className="flex items-center gap-2 text-[11px] text-slate-500 font-medium">
+                <span>
+                  Showing <span className="font-bold text-slate-700">{indexOfFirst + 1}</span>–
+                  <span className="font-bold text-slate-700">
+                    {Math.min(indexOfLast, filteredEmployeesList.length)}
+                  </span>{" "}
+                  of <span className="font-bold text-slate-700">{filteredEmployeesList.length}</span> records
+                </span>
+                <span className="hidden sm:inline text-slate-300">|</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="hidden sm:inline">Rows per page:</span>
+                  <select
+                    value={itemsPerPage}
+                    onChange={(e) => {
+                      setItemsPerPage(Number(e.target.value));
+                      setCurrentPage(1);
+                    }}
+                    className="border rounded-md text-[11px] px-1.5 py-0.5 text-slate-600 bg-white cursor-pointer outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-semibold"
+                  >
+                    {[5, 10, 20, 50, 100].map(n => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setCurrentPage(1)}
+                  disabled={currentPage === 1}
+                  className={`px-2 py-1 rounded-md text-[11px] font-bold border transition-all ${currentPage === 1
+                      ? "bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed"
+                      : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer"
+                    }`}
+                  title="First Page"
                 >
-                  {[5, 10, 20, 50, 100].map(n => (
-                    <option key={n} value={n}>{n}</option>
-                  ))}
-                </select>
+                  «
+                </button>
+                <button
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition-all ${currentPage === 1
+                      ? "bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed"
+                      : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer"
+                    }`}
+                >
+                  Prev
+                </button>
+
+                {getPageNumbers().map((p, idx) =>
+                  p === "..." ? (
+                    <span key={`ellipsis-${idx}`} className="px-1.5 text-slate-400 text-[11px] font-bold">
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={`page-${p}`}
+                      onClick={() => setCurrentPage(p)}
+                      className={`min-w-[26px] px-2 py-1 rounded-md text-[11px] font-bold border transition-all cursor-pointer ${currentPage === p
+                          ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                          : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                        }`}
+                    >
+                      {p}
+                    </button>
+                  )
+                )}
+
+                <button
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition-all ${currentPage === totalPages
+                      ? "bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed"
+                      : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer"
+                    }`}
+                >
+                  Next
+                </button>
+                <button
+                  onClick={() => setCurrentPage(totalPages)}
+                  disabled={currentPage === totalPages}
+                  className={`px-2 py-1 rounded-md text-[11px] font-bold border transition-all ${currentPage === totalPages
+                      ? "bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed"
+                      : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer"
+                    }`}
+                  title="Last Page"
+                >
+                  »
+                </button>
               </div>
             </div>
-
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setCurrentPage(1)}
-                disabled={currentPage === 1}
-                className={`px-2 py-1 rounded-md text-[11px] font-bold border transition-all ${
-                  currentPage === 1
-                    ? "bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed"
-                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer"
-                }`}
-                title="First Page"
-              >
-                «
-              </button>
-              <button
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition-all ${
-                  currentPage === 1
-                    ? "bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed"
-                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer"
-                }`}
-              >
-                Prev
-              </button>
-
-              {getPageNumbers().map((p, idx) =>
-                p === "..." ? (
-                  <span key={`ellipsis-${idx}`} className="px-1.5 text-slate-400 text-[11px] font-bold">
-                    …
-                  </span>
-                ) : (
-                  <button
-                    key={`page-${p}`}
-                    onClick={() => setCurrentPage(p)}
-                    className={`min-w-[26px] px-2 py-1 rounded-md text-[11px] font-bold border transition-all cursor-pointer ${
-                      currentPage === p
-                        ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-                    }`}
-                  >
-                    {p}
-                  </button>
-                )
-              )}
-
-              <button
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition-all ${
-                  currentPage === totalPages
-                    ? "bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed"
-                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer"
-                }`}
-              >
-                Next
-              </button>
-              <button
-                onClick={() => setCurrentPage(totalPages)}
-                disabled={currentPage === totalPages}
-                className={`px-2 py-1 rounded-md text-[11px] font-bold border transition-all ${
-                  currentPage === totalPages
-                    ? "bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed"
-                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer"
-                }`}
-                title="Last Page"
-              >
-                »
-              </button>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
-    </div>
 
       {/* Modals */}
       {showOTModal && otModalEmployee && (
@@ -2343,16 +2372,15 @@ if (cachedStatus) {
       {confirmStatusModal.isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm">
           <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm mx-4 text-center border border-slate-100">
-            <div className={`mx-auto flex items-center justify-center h-14 w-14 rounded-full mb-4 ${
-              confirmStatusModal.newStatus === "Paid" ? "bg-emerald-50 text-emerald-600" : "bg-amber-50 text-amber-600"
-            }`}>
+            <div className={`mx-auto flex items-center justify-center h-14 w-14 rounded-full mb-4 ${confirmStatusModal.newStatus === "Paid" ? "bg-emerald-50 text-emerald-600" : "bg-amber-50 text-amber-600"
+              }`}>
               {confirmStatusModal.newStatus === "Paid" ? (
                 <FaCheckCircle className="h-7 w-7" />
               ) : (
                 <FaExclamationTriangle className="h-7 w-7" />
               )}
             </div>
-            
+
             <h3 className="text-lg font-bold text-slate-900 mb-2">
               Change Payment Status
             </h3>
@@ -2369,11 +2397,10 @@ if (cachedStatus) {
               </button>
               <button
                 onClick={executeStatusToggle}
-                className={`px-4 py-2.5 text-sm font-semibold text-white rounded-xl transition-colors w-full shadow-sm ${
-                  confirmStatusModal.newStatus === "Paid" 
-                    ? "bg-emerald-600 hover:bg-emerald-700" 
+                className={`px-4 py-2.5 text-sm font-semibold text-white rounded-xl transition-colors w-full shadow-sm ${confirmStatusModal.newStatus === "Paid"
+                    ? "bg-emerald-600 hover:bg-emerald-700"
                     : "bg-amber-500 hover:bg-amber-600"
-                }`}
+                  }`}
               >
                 Mark {confirmStatusModal.newStatus}
               </button>

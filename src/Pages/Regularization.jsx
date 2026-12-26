@@ -15,6 +15,8 @@ const Regularization = () => {
   const [showMobileFilters, setShowMobileFilters] = useState(false);
 
   const [employees, setEmployees] = useState([]);
+  const [clientId, setClientId] = useState("");   // ✅ ADD
+
 
   const [currentPage, setCurrentPage] = useState(1);
   // ─── PERSISTED ITEMS PER PAGE ───
@@ -78,10 +80,12 @@ const Regularization = () => {
         ? `${API_BASE_URL}/attendancesummary/edited-records?date=${selectedDate}`
         : `${API_BASE_URL}/attendancesummary/edited-records?month=${selectedMonth}`;
 
-      const [recordsRes, empRes] = await Promise.all([
-        axios.get(recordsUrl),
-        axios.get(`${API_BASE_URL}/employees/get-employees`)
-      ]);
+const [recordsRes, empRes] = await Promise.all([
+  axios.get(recordsUrl),
+  axios.get(`${API_BASE_URL}/employees/get-employees`, {
+    params: { clientId: clientId }
+  })
+]);
 
       const employeesData = empRes.data || [];
       const activeEmployees = employeesData.filter(emp => !isEmployeeHidden(emp));
@@ -114,9 +118,38 @@ const Regularization = () => {
     }
   };
 
-  useEffect(() => {
-    fetchEditedRecords();
-  }, [selectedMonth, selectedDate]);
+
+  // ✅ Step 1: clientId resolve karo (mount pe)
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+  if (!cid) {
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+      }
+    } catch (e) { console.warn("user parse failed", e); }
+  }
+
+  if (!cid) {
+    try {
+      const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        cid = payload.clientId || payload.client_id || "";
+      }
+    } catch (e) { console.warn("token parse failed", e); }
+  }
+
+  console.log("✅ Regularization clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
+
+useEffect(() => {
+  if (clientId) fetchEditedRecords();
+}, [selectedMonth, selectedDate, clientId]);
 
   const getEmployeeDetails = (employeeId) => {
     const emp = employees.find(e => e.employeeId === employeeId);

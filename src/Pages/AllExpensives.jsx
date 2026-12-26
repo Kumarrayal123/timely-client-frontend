@@ -13,6 +13,7 @@ import '../index.css';
 import './EmployeeDashboard.css';
 
 const AllExpensives = () => {
+  const [clientId, setClientId] = useState("");   // ✅ ADD
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -47,10 +48,39 @@ const AllExpensives = () => {
   const [isUpdatingRate, setIsUpdatingRate] = useState(false);
   const [rateMessage, setRateMessage] = useState({ text: '', type: '' });
 
+
+  // ✅ Step 1: clientId resolve karo
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+  if (!cid) {
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+      }
+    } catch (e) { console.warn("user parse failed", e); }
+  }
+
+  if (!cid) {
+    try {
+      const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        cid = payload.clientId || payload.client_id || "";
+      }
+    } catch (e) { console.warn("token parse failed", e); }
+  }
+
+  console.log("✅ AllExpensives clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
+
   // ✅ Trigger fetch when monthFilter changes
-  useEffect(() => {
-    fetchAllExpenses();
-  }, [monthFilter]);
+useEffect(() => {
+  if (clientId) fetchAllExpenses();
+}, [monthFilter, clientId]);
 
   useEffect(() => {
     fetchKmRate();
@@ -89,15 +119,18 @@ const AllExpensives = () => {
     }
   };
 
-  const fetchAllExpenses = async () => {
-    setLoading(true);
-    try {
-      // ✅ Backend API me month filter pass karein
-      const url = monthFilter 
-        ? `${API_BASE_URL}/expense/all?month=${monthFilter}` 
-        : `${API_BASE_URL}/expense/all`;
+const fetchAllExpenses = async () => {
+  if (!clientId) return;   // ✅ clientId ready hone tak wait
+  setLoading(true);
+  try {
+    // ✅ clientId query me add karo
+    const params = new URLSearchParams();
+    if (monthFilter) params.append("month", monthFilter);
+    params.append("clientId", clientId);
 
-      const res = await axios.get(url);
+    const url = `${API_BASE_URL}/expense/all?${params.toString()}`;
+
+    const res = await axios.get(url);
       if (res.data.success) {
         setExpenses(res.data.data);
         if (res.data.stats) {

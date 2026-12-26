@@ -181,8 +181,9 @@ const calculateWeekOffData = (
   const weekOffDateSet = new Set(weekOffDates || []);
   const totalWeekOffDaysInMonth = weekOffDateSet.size;
 
-  const attendanceMap = new Map();
-  dailyAttendance.forEach(record => {
+const attendanceMap = new Map();
+const safeAttendance = Array.isArray(dailyAttendance) ? dailyAttendance : [];
+safeAttendance.forEach(record => {
     if (record.date || record.checkInTime) {
       const dateKey = formatDateLocal(record.date || record.checkInTime);
       let hours = 0;
@@ -521,6 +522,7 @@ const getDayTypeRuleForShift = (shiftDuration, dayTypeRules) => {
 
 
 const PayRoll = () => {
+  const [clientId, setClientId] = useState("");   // ✅ ADD
   const [records, setRecords] = useState([]);
   const [allEmployees, setAllEmployees] = useState([]);
   const [currentPage, setCurrentPage] = useState(1);
@@ -540,24 +542,53 @@ const PayRoll = () => {
   const [masterShifts, setMasterShifts] = useState([]);
   const [weekOffPolicies, setWeekOffPolicies] = useState([]);
 
-  const fetchShiftAndWeekOffData = useCallback(async () => {
-    try {
-      const [masterRes, assignRes, weekOffRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/shifts/master`).then(r => r.ok ? r.json() : null).catch(() => null),
-        fetch(`${API_BASE_URL}/shifts/assignments`).then(r => r.ok ? r.json() : null).catch(() => null),
-        fetch(`${API_BASE_URL}/shifts/week-off`).then(r => r.ok ? r.json() : null).catch(() => null)
-      ]);
-      if (masterRes?.success) setMasterShifts(masterRes.data || []);
-      if (assignRes?.success) setShiftsData(assignRes.data || []);
-      if (weekOffRes?.success) setWeekOffPolicies(weekOffRes.data || []);
-    } catch (err) {
-      console.error("Error loading shift/week-off data:", err);
-    }
-  }, [API_BASE_URL]);
+const fetchShiftAndWeekOffData = useCallback(async () => {
+  if (!clientId) return;   // ✅ clientId ready hone tak wait
+  try {
+    const [masterRes, assignRes, weekOffRes] = await Promise.all([
+      fetch(`${API_BASE_URL}/shifts/master?clientId=${clientId}`).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch(`${API_BASE_URL}/shifts/assignments?clientId=${clientId}`).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch(`${API_BASE_URL}/shifts/week-off?clientId=${clientId}`).then(r => r.ok ? r.json() : null).catch(() => null)
+    ]);
+    if (masterRes?.success) setMasterShifts(masterRes.data || []);
+    if (assignRes?.success) setShiftsData(assignRes.data || []);
+    if (weekOffRes?.success) setWeekOffPolicies(weekOffRes.data || []);
+  } catch (err) {
+    console.error("Error loading shift/week-off data:", err);
+  }
+}, [API_BASE_URL, clientId]);
 
-  useEffect(() => {
-    fetchShiftAndWeekOffData();
-  }, [fetchShiftAndWeekOffData]);
+  // ✅ Step 1: clientId resolve karo
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+  if (!cid) {
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+      }
+    } catch (e) { console.warn("user parse failed", e); }
+  }
+
+  if (!cid) {
+    try {
+      const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        cid = payload.clientId || payload.client_id || "";
+      }
+    } catch (e) { console.warn("token parse failed", e); }
+  }
+
+  console.log("✅ PayRoll clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
+
+useEffect(() => {
+  if (clientId) fetchShiftAndWeekOffData();
+}, [fetchShiftAndWeekOffData, clientId]);
 
   const [showAttendancePopup, setShowAttendancePopup] = useState(false);
   const [selectedEmployeeAttendance, setSelectedEmployeeAttendance] = useState([]);
@@ -983,14 +1014,15 @@ const PayRoll = () => {
     return 0;
   };
 
-  const fetchApprovedOTClaims = useCallback(async (month) => {
-    try {
-      const [year, monthNum] = month.split('-').map(Number);
-      const startDate = new Date(year, monthNum - 1, 1);
-      const endDate = new Date(year, monthNum, 0);
+const fetchApprovedOTClaims = useCallback(async (month) => {
+  if (!clientId) return;   // ✅ clientId ready hone tak wait
+  try {
+    const [year, monthNum] = month.split('-').map(Number);
+    const startDate = new Date(year, monthNum - 1, 1);
+    const endDate = new Date(year, monthNum, 0);
 
-      const response = await fetch(`${API_BASE_URL}/employees/allotclaimed?status=approved`);
-      const data = await response.json();
+    const response = await fetch(`${API_BASE_URL}/employees/allotclaimed?status=approved&clientId=${clientId}`);
+    const data = await response.json();
 
       if (data.success) {
         const monthClaims = data.claims.filter(claim => {
@@ -1022,13 +1054,13 @@ const PayRoll = () => {
     } catch (error) {
       console.error("Error fetching approved OT claims:", error);
     }
-  }, []);
+}, [clientId]);
 
-  useEffect(() => {
-    if (selectedMonth) {
-      fetchApprovedOTClaims(selectedMonth);
-    }
-  }, [selectedMonth, fetchApprovedOTClaims]);
+useEffect(() => {
+  if (selectedMonth && clientId) {
+    fetchApprovedOTClaims(selectedMonth);
+  }
+}, [selectedMonth, fetchApprovedOTClaims, clientId]);
 
   useEffect(() => {
     try {
@@ -1126,7 +1158,7 @@ const PayRoll = () => {
   const ATTENDANCE_SUMMARY_API_URL = `${API_BASE_URL}/attendancesummary/get`;
   const ATTENDANCE_CALCULATE_API_URL = `${API_BASE_URL}/attendancesummary/calculate`;
   const ATTENDANCE_DETAILS_API_URL = `${API_BASE_URL}/attendance/allattendance`;
-  const BULK_PAYROLL_API_URL = `http://62.72.29.27:6098/api/attendancesummary/bulk-payroll`;
+  const BULK_PAYROLL_API_URL = `http://localhost:6098/api/attendancesummary/bulk-payroll`;
   const LEAVES_API_URL = `${API_BASE_URL}/leaves/leaves?status=approved`;
   const EMPLOYEES_API_URL = `${API_BASE_URL}/employees/get-employees`;
   const UPDATE_PAYROLL_API_URL = `${API_BASE_URL}/attendancesummary/updatePayroll`;
@@ -1340,6 +1372,7 @@ const PayRoll = () => {
   };
 
   const fetchData = useCallback(async (month = "") => {
+      if (!clientId) return;   // ✅ clientId ready hone tak wait
     let isMounted = true;
 
     try {
@@ -1351,7 +1384,7 @@ const PayRoll = () => {
       const isCurrent = isCurrentMonth(month);
       const targetMonth = month || selectedMonth;
 
-      const res = await fetch(`${BULK_PAYROLL_API_URL}?month=${targetMonth}&slim=0`);
+      const res = await fetch(`${BULK_PAYROLL_API_URL}?month=${targetMonth}&slim=0&clientId=${clientId}`);
 
 if (!res.ok) {
   throw new Error(`API error: ${res.status}`);
@@ -1381,17 +1414,23 @@ if (!json.data) {
 
       const daysInMonthValue = json.daysInMonth;
 
-      const employeesForMonth = filterEmployeesByJoiningDate(employeesData, targetMonth);
+const employeesForMonth = filterEmployeesByJoiningDate(employeesData, targetMonth);
 
-      const allLeavesArray = [];
-      Object.keys(leavesByEmployee).forEach(empId => {
-        leavesByEmployee[empId].forEach(l => allLeavesArray.push(l));
-      });
+// ✅ YE LINE ADD KARO — allLeavesArray declare karo
+const allLeavesArray = [];
+
+Object.keys(leavesByEmployee || {}).forEach(empId => {
+  const empLeaves = leavesByEmployee[empId];
+  const safeLeaves = Array.isArray(empLeaves) ? empLeaves : [];
+  safeLeaves.forEach(l => allLeavesArray.push(l));
+});
       const currentLeavesMap = processLeavesData(allLeavesArray, targetMonth);
 
       const compOffMap = {};
-      Object.keys(compOffsByEmployee).forEach(empId => {
-        compOffMap[empId] = compOffsByEmployee[empId].map(co => {
+Object.keys(compOffsByEmployee || {}).forEach(empId => {
+  const empCompOffs = compOffsByEmployee[empId];
+  const safeCompOffs = Array.isArray(empCompOffs) ? empCompOffs : [];
+  compOffMap[empId] = safeCompOffs.map(co => {
           let finalLeaveDate = co.leaveDate;
           
           if (!finalLeaveDate) {
@@ -1493,8 +1532,16 @@ if (!json.data) {
         const employeeRole = summary.role || emp.role || emp.designation || '';
         const isMedicalStaff = isMedicalRole(employeeRole);
 
-        const attendanceForEmployee = attendanceByEmployee[emp.employeeId] || [];
-        const weekOffDates = weekOffMap[emp.employeeId] || [];
+// ✅ Safe array conversion — handles array, object, null, undefined
+const rawAttendance = attendanceByEmployee?.[emp.employeeId];
+const attendanceForEmployee = Array.isArray(rawAttendance)
+  ? rawAttendance
+  : (rawAttendance && typeof rawAttendance === 'object' ? Object.values(rawAttendance) : []);
+
+const rawWeekOff = weekOffMap?.[emp.employeeId];
+const weekOffDates = Array.isArray(rawWeekOff)
+  ? rawWeekOff
+  : (rawWeekOff && typeof rawWeekOff === 'object' ? Object.values(rawWeekOff) : []);
 
         const attendanceMapForHoliday = new Map();
         attendanceForEmployee.forEach(record => {
@@ -1598,7 +1645,10 @@ const backendShiftHours = apiRecord.shiftHours ?? emp.shiftHours ?? 9;
 
         const compOffData = { balance: 0 };
 
-        const employeeCompOffDates = compOffMap[emp.employeeId] || [];
+        const rawCompOff = compOffMap?.[emp.employeeId];
+const employeeCompOffDates = Array.isArray(rawCompOff)
+  ? rawCompOff
+  : (rawCompOff && typeof rawCompOff === 'object' ? Object.values(rawCompOff) : []);
         const totalCompOffDays = employeeCompOffDates.reduce((sum, co) => sum + (co.count || 1), 0);
         const compOffAmount = totalCompOffDays * dailyRate;
 
@@ -1806,7 +1856,8 @@ const backendShiftHours = apiRecord.shiftHours ?? emp.shiftHours ?? 9;
     processLeavesData,
     filterEmployeesByJoiningDate,
     selectedMonth,
-    approvedOTMap
+    approvedOTMap,
+    clientId
   ]);
 
   useEffect(() => {
@@ -1872,9 +1923,9 @@ const backendShiftHours = apiRecord.shiftHours ?? emp.shiftHours ?? 9;
     setFilteredRecords(updatedRecords);
   }, [employeeCompOffs, employeeLeaves, employeesMasterData, monthDays, selectedMonth, selectedOTEmployees, approvedOTMap, manualDeductionMap]);
 
-  useEffect(() => {
-    fetchData(selectedMonth);
-  }, [fetchData, selectedMonth]);
+useEffect(() => {
+  if (clientId) fetchData(selectedMonth);
+}, [fetchData, selectedMonth, clientId]);
 
   useEffect(() => {
     let filtered = records.filter(record =>
@@ -2301,7 +2352,7 @@ const backendShiftHours = apiRecord.shiftHours ?? emp.shiftHours ?? 9;
         const adminId = localStorage.getItem("adminId") || "admin";
         const adminEmail = localStorage.getItem("adminEmail") || localStorage.getItem("employeeEmail") || "admin@system.com";
 
-        await axios.post("http://62.72.29.27:6098/user-activity/log", {
+        await axios.post("http://localhost:6098/user-activity/log", {
           userId: adminId,
           userName: adminName,
           userEmail: adminEmail,

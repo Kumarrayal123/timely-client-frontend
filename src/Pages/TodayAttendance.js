@@ -3037,6 +3037,7 @@ const TodayAttendance = () => {
   });
   
   const [employees, setEmployees] = useState([]);
+  const [clientId, setClientId] = useState("");   // ✅ ADD
   
   // Date filters
   const [fromDate, setFromDate] = useState("");
@@ -3100,10 +3101,39 @@ const TodayAttendance = () => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+
+  // ✅ Step 1: clientId resolve karo (mount pe)
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+  if (!cid) {
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+      }
+    } catch (e) { console.warn("user parse failed", e); }
+  }
+
+  if (!cid) {
+    try {
+      const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        cid = payload.clientId || payload.client_id || "";
+      }
+    } catch (e) { console.warn("token parse failed", e); }
+  }
+
+  console.log("✅ TodayAttendance clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
+
   // Fetch when component mounts OR when filters change
-  useEffect(() => {
-    fetchAttendanceData();
-  }, [fromDate, toDate, selectedMonth]);
+useEffect(() => {
+  if (clientId) fetchAttendanceData();
+}, [fromDate, toDate, selectedMonth, clientId]);
 
   useEffect(() => {
     filterRecords();
@@ -3151,10 +3181,12 @@ const TodayAttendance = () => {
       const attendanceUrl = `${BASE_URL}/api/attendance/today${queryString}`;
       
       // ✅ Parallel: attendance + employees
-      const [attendanceResp, empResp] = await Promise.all([
-        axios.get(attendanceUrl),
-        axios.get(`${API_BASE_URL}/employees/get-employees`),
-      ]);
+const [attendanceResp, empResp] = await Promise.all([
+  axios.get(attendanceUrl),
+  axios.get(`${API_BASE_URL}/employees/get-employees`, {
+    params: { clientId: clientId }
+  }),
+]);
 
       const attendance = attendanceResp.data.records || [];
       const backendStats = attendanceResp.data.stats || { total: 0, active: 0, onsite: 0, remote: 0 };
@@ -3609,7 +3641,7 @@ const TodayAttendance = () => {
 
             {/* ✅ Refresh Button - Last (Rightmost) */}
             <button
-              onClick={fetchAttendanceData}
+              onClick={() => fetchAttendanceData()}
               className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-all shadow-sm whitespace-nowrap"
               title="Refresh data"
             >
@@ -3827,7 +3859,7 @@ const TodayAttendance = () => {
               <div className="pt-3 border-t border-gray-200 space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <button
-                    onClick={fetchAttendanceData}
+                    onClick={() => fetchAttendanceData()}
                     className="flex items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-all shadow-sm"
                   >
                     <FiRefreshCw className="w-4 h-4" />

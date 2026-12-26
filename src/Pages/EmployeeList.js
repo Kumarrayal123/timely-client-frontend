@@ -28,7 +28,7 @@
 //     const fetchEmployees = async () => {
 //       try {
 //         const response = await axios.get(
-//           "http://62.72.29.27:6098/api/employees/get-employees"
+//           "http://localhost:6098/api/employees/get-employees"
 //         );
 //         // We now keep all employees so the user can see/toggle hidden ones
 //         setEmployees(response.data);
@@ -40,7 +40,7 @@
 //     const fetchLocations = async () => {
 //       try {
 //         const response = await axios.get(
-//           "http://62.72.29.27:6098/api/location/alllocation"
+//           "http://localhost:6098/api/location/alllocation"
 //         );
 //         let locationsData = [];
 //         if (response.data?.locations) {
@@ -94,7 +94,7 @@
 //           status: newStatus
 //         };
 
-//         await axios.put(`http://62.72.29.27:6098/api/employees/update/${emp._id}`, payload);
+//         await axios.put(`http://localhost:6098/api/employees/update/${emp._id}`, payload);
 
 //         // Update local state
 //         setEmployees(employees.map(e => e._id === emp._id ? { ...e, status: newStatus } : e));
@@ -113,7 +113,7 @@
 //     if (window.confirm("Are you sure you want to delete this employee?")) {
 //       try {
 //         await axios.delete(
-//           `http://62.72.29.27:6098/api/employees/delete-employee/${id}`
+//           `http://localhost:6098/api/employees/delete-employee/${id}`
 //         );
 //         setEmployees(employees.filter((emp) => emp._id !== id));
 //         alert("✅ Employee deleted successfully!");
@@ -155,7 +155,7 @@
 //     try {
 //       // Backend assign-location endpoint expects coordinates (as seen in AssignLocation.js)
 //       const response = await axios.put(
-//         `http://62.72.29.27:6098/api/employees/assign-location/${selectedEmployeeForLocation.employeeId}`,
+//         `http://localhost:6098/api/employees/assign-location/${selectedEmployeeForLocation.employeeId}`,
 //         {
 //           name: selectedLoc.name,
 //           latitude: selectedLoc.latitude,
@@ -440,7 +440,7 @@
 //     const fetchEmployees = async () => {
 //       try {
 //         const response = await axios.get(
-//           "http://62.72.29.27:6098/api/employees/get-employees"
+//           "http://localhost:6098/api/employees/get-employees"
 //         );
 //         setEmployees(response.data);
 //       } catch (error) {
@@ -451,7 +451,7 @@
 //     const fetchLocations = async () => {
 //       try {
 //         const response = await axios.get(
-//           "http://62.72.29.27:6098/api/location/alllocation"
+//           "http://localhost:6098/api/location/alllocation"
 //         );
 //         let locationsData = [];
 //         if (response.data?.locations) {
@@ -505,7 +505,7 @@
 //           status: newStatus
 //         };
 
-//         await axios.put(`http://62.72.29.27:6098/api/employees/update/${emp._id}`, payload);
+//         await axios.put(`http://localhost:6098/api/employees/update/${emp._id}`, payload);
 
 //         setEmployees(employees.map(e => e._id === emp._id ? { ...e, status: newStatus } : e));
 //         alert(`✅ Employee status updated to ${newStatus}`);
@@ -523,7 +523,7 @@
 //     if (window.confirm("Are you sure you want to delete this employee?")) {
 //       try {
 //         await axios.delete(
-//           `http://62.72.29.27:6098/api/employees/delete-employee/${id}`
+//           `http://localhost:6098/api/employees/delete-employee/${id}`
 //         );
 //         setEmployees(employees.filter((emp) => emp._id !== id));
 //         alert("✅ Employee deleted successfully!");
@@ -563,7 +563,7 @@
 //     setLoading(true);
 //     try {
 //       const response = await axios.put(
-//         `http://62.72.29.27:6098/api/employees/assign-location/${selectedEmployeeForLocation.employeeId}`,
+//         `http://localhost:6098/api/employees/assign-location/${selectedEmployeeForLocation.employeeId}`,
 //         {
 //           name: selectedLoc.name,
 //           latitude: selectedLoc.latitude,
@@ -902,7 +902,7 @@
 //   const [itemsPerPage, setItemsPerPage] = useState(10);
 //   const navigate = useNavigate();
 
-//   const API_BASE_URL = "http://62.72.29.27:6098/api";
+//   const API_BASE_URL = "http://localhost:6098/api";
 
 //   useEffect(() => {
 //     const fetchEmployees = async () => {
@@ -1558,7 +1558,7 @@
   
 //   const navigate = useNavigate();
 
-//   const API_BASE_URL = "http://62.72.29.27:6098/api";
+//   const API_BASE_URL = "http://localhost:6098/api";
 
 //   useEffect(() => {
 //     const fetchEmployees = async () => {
@@ -2350,7 +2350,7 @@
   
 //   const navigate = useNavigate();
 
-//   const API_BASE_URL = "http://62.72.29.27:6098/api";
+//   const API_BASE_URL = "http://localhost:6098/api";
 
 //   useEffect(() => {
 //     const fetchEmployees = async () => {
@@ -3818,6 +3818,7 @@ import "./EmployeeDashboard.css";
 
 const EmployeeList = () => {
   const [employees, setEmployees] = useState([]);
+  const [clientId, setClientId] = useState("");   // ✅ ADD
   const [locations, setLocations] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedEmployee, setSelectedEmployee] = useState(null);
@@ -3864,39 +3865,74 @@ const EmployeeList = () => {
   
   const navigate = useNavigate();
 
-  const API_BASE_URL = "http://62.72.29.27:6098/api";
-  const FILE_BASE_URL = "http://62.72.29.27:6098";
+  const API_BASE_URL = "http://localhost:6098/api";
+  const FILE_BASE_URL = "http://localhost:6098";
 
-  useEffect(() => {
-    const fetchEmployees = async () => {
-      try {
-        const response = await axios.get(`${API_BASE_URL}/employees/get-employees`);
-        setEmployees(response.data);
-        extractUniqueValues(response.data);
-      } catch (error) {
-        console.error("Error fetching employees:", error);
+ // ✅ Step 1: clientId resolve karo (localStorage se)
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+  if (!cid) {
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
       }
-    };
+    } catch (e) { console.warn("user parse failed", e); }
+  }
 
-    const fetchLocations = async () => {
-      try {
-        const response = await axios.get(`${API_BASE_URL}/location/alllocation`);
-        let locationsData = [];
-        if (response.data?.locations) {
-          locationsData = response.data.locations;
-        } else if (Array.isArray(response.data)) {
-          locationsData = response.data;
-        }
-        setLocations(locationsData);
-      } catch (error) {
-        console.error("Error fetching locations:", error);
-        setLocations([]);
+  if (!cid) {
+    try {
+      const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        cid = payload.clientId || payload.client_id || "";
       }
-    };
+    } catch (e) { console.warn("token parse failed", e); }
+  }
 
-    fetchEmployees();
-    fetchLocations();
-  }, []);
+  console.log("✅ EmployeeList clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
+
+// ✅ Step 2: clientId ready hone pe employees + locations fetch karo
+useEffect(() => {
+  if (!clientId) return;
+
+  const fetchEmployees = async () => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/employees/get-employees`, {
+        params: { clientId: clientId }
+      });
+      setEmployees(response.data);
+      extractUniqueValues(response.data);
+    } catch (error) {
+      console.error("Error fetching employees:", error);
+    }
+  };
+
+  const fetchLocations = async () => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/location/alllocation/${clientId}`);
+      let locationsData = [];
+      if (response.data?.locations) {
+        locationsData = response.data.locations;
+      } else if (Array.isArray(response.data)) {
+        locationsData = response.data;
+      }
+      setLocations(locationsData);
+    } catch (error) {
+      console.error("Error fetching locations:", error);
+      setLocations([]);
+    }
+  };
+
+  fetchEmployees();
+  fetchLocations();
+}, [clientId]);
+
+
 
   useEffect(() => {
     const handleClickOutside = (event) => {

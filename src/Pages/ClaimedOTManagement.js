@@ -5,10 +5,11 @@ import { FiCalendar, FiCheckCircle, FiClock, FiDownload, FiFilter, FiList, FiTra
 import { toast } from 'react-toastify';
 import { isEmployeeHidden } from '../utils/employeeStatus';
 
-const API_BASE_URL = 'http://62.72.29.27:6098';
+const API_BASE_URL = 'http://localhost:6098';
 
 export default function ClaimedOTManagement() {
   const [claims, setClaims] = useState([]);
+  const [clientId, setClientId] = useState("");   // ✅ ADD
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [summary, setSummary] = useState({
@@ -86,19 +87,49 @@ export default function ClaimedOTManagement() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  useEffect(() => {
-    fetchClaims();
-  }, [currentPage, filters, itemsPerPage]);
 
-  const fetchClaims = async () => {
+  // ✅ Step 1: clientId resolve karo
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+  if (!cid) {
     try {
-      setLoading(true);
-      let url = `${API_BASE_URL}/api/employees/allotclaimed?page=${currentPage}&limit=${itemsPerPage}`;
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+      }
+    } catch (e) { console.warn("user parse failed", e); }
+  }
 
-      if (filters.status !== 'all') url += `&status=${filters.status}`;
-      if (filters.employeeId) url += `&employeeId=${filters.employeeId}`;
-      if (filters.fromDate) url += `&fromDate=${filters.fromDate}`;
-      if (filters.toDate) url += `&toDate=${filters.toDate}`;
+  if (!cid) {
+    try {
+      const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        cid = payload.clientId || payload.client_id || "";
+      }
+    } catch (e) { console.warn("token parse failed", e); }
+  }
+
+  console.log("✅ ClaimedOTManagement clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
+
+useEffect(() => {
+  if (clientId) fetchClaims();
+}, [currentPage, filters, itemsPerPage, clientId]);
+
+const fetchClaims = async () => {
+  if (!clientId) return;   // ✅ clientId ready hone tak wait
+  try {
+    setLoading(true);
+    let url = `${API_BASE_URL}/api/employees/allotclaimed?page=${currentPage}&limit=${itemsPerPage}&clientId=${clientId}`;
+
+    if (filters.status !== 'all') url += `&status=${filters.status}`;
+    if (filters.employeeId) url += `&employeeId=${filters.employeeId}`;
+    if (filters.fromDate) url += `&fromDate=${filters.fromDate}`;
+    if (filters.toDate) url += `&toDate=${filters.toDate}`;
 
       const response = await fetch(url);
       const data = await response.json();
@@ -633,7 +664,7 @@ export default function ClaimedOTManagement() {
             />
 
             <button
-              onClick={fetchClaims}
+              onClick={() => fetchClaims()}
               disabled={loading}
               className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-all shadow-sm whitespace-nowrap"
             >
@@ -747,7 +778,7 @@ export default function ClaimedOTManagement() {
               <div className="pt-3 border-t border-gray-200 space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <button
-                    onClick={fetchClaims}
+                    onClick={() => fetchClaims()}
                     disabled={loading}
                     className="flex items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-all shadow-sm"
                   >

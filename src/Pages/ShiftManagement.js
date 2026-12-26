@@ -428,14 +428,21 @@ const ShiftManagement = () => {
       setLoading(true);
       setError('');
 
-      let workspaceLoaded = false;
-      try {
-        const wsRes = await axios.get(`${API_BASE_URL}/shifts/workspace-data`, {
-          params: {
-            ...(noCache ? { noCache: 'true' } : {}),
-            ...(clientId ? { clientId } : {})
-          }
-        });
+      // ✅ Guard: clientId must exist
+    if (!clientId) {
+      setError('clientId not found. Please log in again.');
+      setLoading(false);
+      return;
+    }
+
+     let workspaceLoaded = false;
+    try {
+      const wsRes = await axios.get(`${API_BASE_URL}/shifts/workspace-data`, {
+        params: {
+          clientId,                                    // ✅ always send
+          ...(noCache ? { noCache: 'true' } : {})
+        }
+      });
         if (wsRes.data?.success && wsRes.data.data) {
           const ws = wsRes.data.data;
           if (Array.isArray(ws.employees?.data)) {
@@ -493,16 +500,21 @@ const ShiftManagement = () => {
       } catch (wsErr) {
         console.warn('Workspace API fallback triggered:', wsErr?.message);
       }
-
-      if (!workspaceLoaded) {
-        const [empRes, shiftRes, assignRes, weekOffRes, workTypeRes, workAssignRes] = await Promise.allSettled([
-          axios.get(`${API_BASE_URL}/employees/get-employees`),
-          axios.get(`${API_BASE_URL}/shifts/master`),
-          axios.get(`${API_BASE_URL}/shifts/assignments`, { params: { clientId } }),
-          axios.get(`${API_BASE_URL}/shifts/week-off`),
-          axios.get(`${API_BASE_URL}/work-types/all`),
-          axios.get(`${API_BASE_URL}/work-types/assignments`)
-        ]);
+if (!workspaceLoaded) {
+      const [empRes, shiftRes, assignRes, weekOffRes, workTypeRes, workAssignRes] = await Promise.allSettled([
+        axios.get(`${API_BASE_URL}/employees/get-employees`),
+        axios.get(`${API_BASE_URL}/shifts/master`, {
+          params: { clientId }                         // ✅
+        }),
+        axios.get(`${API_BASE_URL}/shifts/assignments`, {
+          params: { clientId }                         // ✅ MUST go as ?clientId=THCLI005
+        }),
+        axios.get(`${API_BASE_URL}/shifts/week-off`, {
+          params: { clientId }                         // optional but good
+        }),
+        axios.get(`${API_BASE_URL}/work-types/all`),
+        axios.get(`${API_BASE_URL}/work-types/assignments`)
+      ]);
 
         if (empRes.status === 'fulfilled' && Array.isArray(empRes.value.data)) {
           setAllEmployees(empRes.value.data);

@@ -8,7 +8,7 @@
 //   const [permissions, setPermissions] = useState([]);
 //   const [loading, setLoading] = useState(true);
 //   const [error, setError] = useState("");
-  
+
 
 //   const fetchAllPermissions = async () => {
 //     try {
@@ -637,7 +637,7 @@
 //   const fetchAllData = async () => {
 //     try {
 //       setLoading(true);
-      
+
 //       // Fetch both permissions and employees data
 //       const [permissionsRes, employeesRes] = await Promise.all([
 //         axios.get(`${BASE_URL}/permissions/all`),
@@ -646,13 +646,13 @@
 
 //       const permissionsData = permissionsRes.data || [];
 //       const employeesData = employeesRes.data || [];
-      
+
 //       // Filter active employees
 //       const activeEmployees = employeesData.filter(emp => !isEmployeeHidden(emp));
-      
+
 //       setEmployees(activeEmployees);
 //       setPermissions(permissionsData);
-      
+
 //       setPagination(prev => ({
 //         ...prev,
 //         totalCount: permissionsData.length,
@@ -690,7 +690,7 @@
 //     const employee = employees.find(emp => 
 //       emp.employeeId === employeeId || emp._id === employeeId
 //     );
-    
+
 //     return {
 //       department: employee?.department || employee?.departmentName || "N/A",
 //       designation: employee?.designation || employee?.role || "N/A"
@@ -711,20 +711,20 @@
 //     .filter((item) => {
 //       const term = searchTerm.toLowerCase();
 //       const deptTerm = deptSearchTerm.toLowerCase();
-      
+
 //       // Search by ID or Name
 //       const matchesSearch = searchTerm.trim() === "" || (
 //         item.employeeName?.toLowerCase().includes(term) ||
 //         item.employeeId?.toLowerCase().includes(term) ||
 //         item._id?.toLowerCase().includes(term)
 //       );
-      
+
 //       // Filter by Department or Designation
 //       const matchesDept = deptSearchTerm.trim() === "" || (
 //         item.department?.toLowerCase().includes(deptTerm) ||
 //         item.designation?.toLowerCase().includes(deptTerm)
 //       );
-      
+
 //       return matchesSearch && matchesDept;
 //     });
 
@@ -808,7 +808,7 @@
 //       </div>
 //     );
 //   }
-  
+
 //   if (error) {
 //     return (
 //       <div className="min-h-screen p-2 bg-gradient-to-br from-blue-50 to-indigo-100">
@@ -1065,25 +1065,25 @@
 //   const [employees, setEmployees] = useState([]);
 //   const [loading, setLoading] = useState(true);
 //   const [error, setError] = useState("");
-  
+
 //   // Date filters
 //   const [fromDate, setFromDate] = useState("");
 //   const [toDate, setToDate] = useState("");
 //   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
-  
+
 //   // Search filters
 //   const [searchTerm, setSearchTerm] = useState("");
-  
+
 //   // Department and Designation filter states
 //   const [filterDepartment, setFilterDepartment] = useState("");
 //   const [filterDesignation, setFilterDesignation] = useState("");
 //   const [showDepartmentFilter, setShowDepartmentFilter] = useState(false);
 //   const [showDesignationFilter, setShowDesignationFilter] = useState(false);
-  
+
 //   // Unique departments and designations
 //   const [uniqueDepartments, setUniqueDepartments] = useState([]);
 //   const [uniqueDesignations, setUniqueDesignations] = useState([]);
-  
+
 //   // Refs for click outside
 //   const departmentFilterRef = useRef(null);
 //   const designationFilterRef = useRef(null);
@@ -1113,7 +1113,7 @@
 //   const fetchAllData = async () => {
 //     try {
 //       setLoading(true);
-      
+
 //       // Fetch both permissions and employees data
 //       const [permissionsRes, employeesRes] = await Promise.all([
 //         axios.get(`${BASE_URL}/permissions/all`),
@@ -1122,11 +1122,11 @@
 
 //       const permissionsData = permissionsRes.data || [];
 //       const employeesData = employeesRes.data || [];
-      
+
 //       // Filter active employees
 //       const activeEmployees = employeesData.filter(emp => !isEmployeeHidden(emp));
 //       setEmployees(activeEmployees);
-      
+
 //       // Extract unique departments and designations
 //       const depts = new Set();
 //       const designations = new Set();
@@ -1136,7 +1136,7 @@
 //       });
 //       setUniqueDepartments(Array.from(depts).sort());
 //       setUniqueDesignations(Array.from(designations).sort());
-      
+
 //       // Enrich permissions with employee details
 //       const enrichedPermissions = permissionsData
 //         .map(permission => {
@@ -1146,10 +1146,10 @@
 //             emp._id === permission.employeeId ||
 //             emp.empId === permission.employeeId
 //           );
-          
+
 //           // Skip if employee is hidden or not found
 //           if (!employee) return null;
-          
+
 //           return {
 //             ...permission,
 //             employeeName: permission.employeeName || employee.name || employee.fullName || "N/A",
@@ -1159,10 +1159,10 @@
 //           };
 //         })
 //         .filter(p => p !== null);
-      
+
 //       setPermissions(enrichedPermissions);
 //       setFilteredPermissions(enrichedPermissions);
-      
+
 //       setPagination(prev => ({
 //         ...prev,
 //         totalCount: enrichedPermissions.length,
@@ -1193,7 +1193,7 @@
 
 //   const filterPermissions = () => {
 //     let filtered = [...permissions];
-    
+
 //     // Filter by Employee ID or Name
 //     if (searchTerm.trim()) {
 //       const term = searchTerm.toLowerCase().trim();
@@ -1202,24 +1202,24 @@
 //         item.employeeName?.toLowerCase().includes(term)
 //       );
 //     }
-    
+
 //     // Filter by Department
 //     if (filterDepartment) {
 //       filtered = filtered.filter(item => item.department === filterDepartment);
 //     }
-    
+
 //     // Filter by Designation
 //     if (filterDesignation) {
 //       filtered = filtered.filter(item => item.designation === filterDesignation);
 //     }
-    
+
 //     // Filter by Date Range
 //     if (fromDate && toDate) {
 //       const from = new Date(fromDate);
 //       from.setHours(0, 0, 0, 0);
 //       const to = new Date(toDate);
 //       to.setHours(23, 59, 59, 999);
-      
+
 //       filtered = filtered.filter(item => {
 //         const itemDate = new Date(item.createdAt);
 //         return itemDate >= from && itemDate <= to;
@@ -1230,7 +1230,7 @@
 //       from.setHours(0, 0, 0, 0);
 //       const to = new Date(fromDate);
 //       to.setHours(23, 59, 59, 999);
-      
+
 //       filtered = filtered.filter(item => {
 //         const itemDate = new Date(item.createdAt);
 //         return itemDate >= from && itemDate <= to;
@@ -1243,7 +1243,7 @@
 //         return itemDate.getFullYear() === year && itemDate.getMonth() + 1 === month;
 //       });
 //     }
-    
+
 //     setFilteredPermissions(filtered);
 //     setPagination(prev => ({
 //       ...prev,
@@ -1346,7 +1346,7 @@
 //       </div>
 //     );
 //   }
-  
+
 //   if (error) {
 //     return (
 //       <div className="min-h-screen p-2 bg-gradient-to-br from-blue-50 to-indigo-100">
@@ -1365,7 +1365,7 @@
 //         {/* Filters */}
 //         <div className="p-3 mb-3 bg-white rounded-lg shadow-md">
 //           <div className="flex flex-wrap items-center gap-2">
-            
+
 //             {/* ID/Name Search */}
 //             <div className="relative flex-1 min-w-[180px]">
 //               <FaSearch className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-500 text-sm" />
@@ -1390,7 +1390,7 @@
 //               >
 //                 <FaBuilding className="text-xs" /> Dept {filterDepartment && `: ${filterDepartment}`}
 //               </button>
-              
+
 //               {/* Department Filter Dropdown */}
 //               {showDepartmentFilter && (
 //                 <div className="absolute z-50 mt-1 w-48 bg-white border border-gray-200 rounded-md shadow-lg max-h-60 overflow-y-auto">
@@ -1433,7 +1433,7 @@
 //               >
 //                 <FaUserTag className="text-xs" /> Desig {filterDesignation && `: ${filterDesignation}`}
 //               </button>
-              
+
 //               {/* Designation Filter Dropdown */}
 //               {showDesignationFilter && (
 //                 <div className="absolute z-50 mt-1 w-48 bg-white border border-gray-200 rounded-md shadow-lg max-h-60 overflow-y-auto">
@@ -1713,7 +1713,7 @@
 //   const [loading, setLoading] = useState(true);
 //   const [error, setError] = useState("");
 //   const [searchTerm, setSearchTerm] = useState("");
-  
+
 //   //  Date filters
 //   const [fromDate, setFromDate] = useState("");
 //   const [toDate, setToDate] = useState("");
@@ -1724,11 +1724,11 @@
 //   const [filterDesignation, setFilterDesignation] = useState("");
 //   const [showDepartmentFilter, setShowDepartmentFilter] = useState(false);
 //   const [showDesignationFilter, setShowDesignationFilter] = useState(false);
-  
+
 //   // Unique departments and designations
 //   const [uniqueDepartments, setUniqueDepartments] = useState([]);
 //   const [uniqueDesignations, setUniqueDesignations] = useState([]);
-  
+
 //   // Refs for click outside
 //   const departmentFilterRef = useRef(null);
 //   const designationFilterRef = useRef(null);
@@ -1758,7 +1758,7 @@
 //   const fetchAllData = async () => {
 //     try {
 //       setLoading(true);
-      
+
 //       // Fetch both permissions and employees data
 //       const [permissionsRes, employeesRes] = await Promise.all([
 //         axios.get(`${BASE_URL}/permissions/all`),
@@ -1767,12 +1767,12 @@
 
 //       const permissionsData = permissionsRes.data || [];
 //       const employeesData = employeesRes.data || [];
-      
+
 //       // Filter active employees
 //       const activeEmployees = employeesData.filter(emp => !isEmployeeHidden(emp));
-      
+
 //       setEmployees(activeEmployees);
-      
+
 //       // Extract unique departments and designations
 //       const depts = new Set();
 //       const designations = new Set();
@@ -1782,9 +1782,9 @@
 //       });
 //       setUniqueDepartments(Array.from(depts).sort());
 //       setUniqueDesignations(Array.from(designations).sort());
-      
+
 //       setPermissions(permissionsData);
-      
+
 //       setPagination(prev => ({
 //         ...prev,
 //         totalCount: permissionsData.length,
@@ -1822,7 +1822,7 @@
 //     const employee = employees.find(emp => 
 //       emp.employeeId === employeeId || emp._id === employeeId
 //     );
-    
+
 //     return {
 //       department: employee?.department || employee?.departmentName || "N/A",
 //       designation: employee?.designation || employee?.role || "N/A"
@@ -1842,22 +1842,22 @@
 //     })
 //     .filter((item) => {
 //       const term = searchTerm.toLowerCase();
-      
+
 //       // Search by ID or Name
 //       const matchesSearch = searchTerm.trim() === "" || (
 //         item.employeeName?.toLowerCase().includes(term) ||
 //         item.employeeId?.toLowerCase().includes(term) ||
 //         item._id?.toLowerCase().includes(term)
 //       );
-      
+
 //       // Filter by Department
 //       const matchesDepartment = filterDepartment === "" || 
 //         item.department === filterDepartment;
-      
+
 //       // Filter by Designation
 //       const matchesDesignation = filterDesignation === "" || 
 //         item.designation === filterDesignation;
-      
+
 //       return matchesSearch && matchesDepartment && matchesDesignation;
 //     });
 
@@ -1948,7 +1948,7 @@
 //       </div>
 //     );
 //   }
-  
+
 //   if (error) {
 //     return (
 //       <div className="min-h-screen p-2 bg-gradient-to-br from-blue-50 to-indigo-100">
@@ -1967,7 +1967,7 @@
 //         {/* Filters */}
 //         <div className="p-3 mb-3 bg-white rounded-lg shadow-md">
 //           <div className="flex flex-wrap items-center gap-2">
-            
+
 //             {/* ID/Name Search */}
 //             <div className="relative flex-1 min-w-[180px]">
 //               <FaSearch className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-500 text-sm" />
@@ -1992,7 +1992,7 @@
 //               >
 //                 <FaBuilding className="text-xs" /> Dept {filterDepartment && `: ${filterDepartment}`}
 //               </button>
-              
+
 //               {/* Department Filter Dropdown */}
 //               {showDepartmentFilter && (
 //                 <div className="absolute z-50 mt-1 w-48 bg-white border border-gray-200 rounded-md shadow-lg max-h-60 overflow-y-auto">
@@ -2035,7 +2035,7 @@
 //               >
 //                 <FaUserTag className="text-xs" /> Desig {filterDesignation && `: ${filterDesignation}`}
 //               </button>
-              
+
 //               {/* Designation Filter Dropdown */}
 //               {showDesignationFilter && (
 //                 <div className="absolute z-50 mt-1 w-48 bg-white border border-gray-200 rounded-md shadow-lg max-h-60 overflow-y-auto">
@@ -2318,12 +2318,13 @@ const BASE_URL = API_BASE_URL;
 
 export const Permissions = () => {
   const [permissions, setPermissions] = useState([]);
+  const [clientId, setClientId] = useState("");   // ✅ ADD
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [showMobileFilters, setShowMobileFilters] = useState(false);
-  
+
   // Date filters
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -2334,11 +2335,11 @@ export const Permissions = () => {
   const [filterDesignation, setFilterDesignation] = useState("");
   const [showDepartmentFilter, setShowDepartmentFilter] = useState(false);
   const [showDesignationFilter, setShowDesignationFilter] = useState(false);
-  
+
   // Unique departments and designations
   const [uniqueDepartments, setUniqueDepartments] = useState([]);
   const [uniqueDesignations, setUniqueDesignations] = useState([]);
-  
+
   // Refs for click outside
   const departmentFilterRef = useRef(null);
   const designationFilterRef = useRef(null);
@@ -2369,24 +2370,27 @@ export const Permissions = () => {
   }, []);
 
   const fetchAllData = async () => {
+    if (!clientId) return;   // ✅ clientId ready hone tak wait
     try {
       setLoading(true);
-      
+
       const [permissionsRes, employeesRes] = await Promise.all([
         axios.get(`${BASE_URL}/permissions/all`),
-        axios.get(`${BASE_URL}/employees/get-employees`)
+        axios.get(`${BASE_URL}/employees/get-employees`, {
+          params: { clientId: clientId }
+        })
       ]);
 
       const permissionsData = permissionsRes.data || [];
       const employeesData = employeesRes.data || [];
-      
+
       console.log("Permissions data:", permissionsData);
       console.log("Employees data:", employeesData);
-      
+
       const activeEmployees = employeesData.filter(emp => !isEmployeeHidden(emp));
-      
+
       setEmployees(activeEmployees);
-      
+
       const depts = new Set();
       const designations = new Set();
       activeEmployees.forEach(emp => {
@@ -2395,9 +2399,9 @@ export const Permissions = () => {
       });
       setUniqueDepartments(Array.from(depts).sort());
       setUniqueDesignations(Array.from(designations).sort());
-      
+
       setPermissions(permissionsData);
-      
+
       setPagination(prev => ({
         ...prev,
         totalCount: permissionsData.length,
@@ -2412,9 +2416,38 @@ export const Permissions = () => {
     }
   };
 
+
+  // ✅ Step 1: clientId resolve karo
   useEffect(() => {
-    fetchAllData();
+    let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+    if (!cid) {
+      try {
+        const userStr = localStorage.getItem("user");
+        if (userStr) {
+          const user = JSON.parse(userStr);
+          cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+        }
+      } catch (e) { console.warn("user parse failed", e); }
+    }
+
+    if (!cid) {
+      try {
+        const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+        if (token) {
+          const payload = JSON.parse(atob(token.split('.')[1]));
+          cid = payload.clientId || payload.client_id || "";
+        }
+      } catch (e) { console.warn("token parse failed", e); }
+    }
+
+    console.log("✅ Permissions clientId:", cid);
+    if (cid) setClientId(cid);
   }, []);
+
+  useEffect(() => {
+    if (clientId) fetchAllData();
+  }, [clientId]);
 
   const handleApprove = async (id) => {
     if (!window.confirm("Are you sure you want to APPROVE this permission?")) return;
@@ -2431,10 +2464,10 @@ export const Permissions = () => {
   };
 
   const getEmployeeDetails = (employeeId) => {
-    const employee = employees.find(emp => 
+    const employee = employees.find(emp =>
       emp.employeeId === employeeId || emp._id === employeeId
     );
-    
+
     return {
       department: employee?.department || employee?.departmentName || "N/A",
       designation: employee?.designation || employee?.role || "N/A"
@@ -2457,13 +2490,13 @@ export const Permissions = () => {
 
   const filterPermissions = () => {
     let filtered = [...permissions];
-    
+
     if (fromDate && toDate) {
       const from = new Date(fromDate);
       from.setHours(0, 0, 0, 0);
       const to = new Date(toDate);
       to.setHours(23, 59, 59, 999);
-      
+
       filtered = filtered.filter(item => {
         const itemDate = new Date(item.createdAt);
         return itemDate >= from && itemDate <= to;
@@ -2475,7 +2508,7 @@ export const Permissions = () => {
         return itemDate.getFullYear() === year && itemDate.getMonth() + 1 === month;
       });
     }
-    
+
     setPagination(prev => ({
       ...prev,
       totalCount: filtered.length,
@@ -2495,19 +2528,19 @@ export const Permissions = () => {
     })
     .filter((item) => {
       const term = searchTerm.toLowerCase();
-      
+
       const matchesSearch = searchTerm.trim() === "" || (
         item.employeeName?.toLowerCase().includes(term) ||
         item.employeeId?.toLowerCase().includes(term) ||
         item._id?.toLowerCase().includes(term)
       );
-      
-      const matchesDepartment = filterDepartment === "" || 
+
+      const matchesDepartment = filterDepartment === "" ||
         item.department === filterDepartment;
-      
-      const matchesDesignation = filterDesignation === "" || 
+
+      const matchesDesignation = filterDesignation === "" ||
         item.designation === filterDesignation;
-      
+
       let matchesDate = true;
       if (fromDate && toDate) {
         const from = new Date(fromDate);
@@ -2521,7 +2554,7 @@ export const Permissions = () => {
         const itemDate = new Date(item.createdAt);
         matchesDate = itemDate.getFullYear() === year && itemDate.getMonth() + 1 === month;
       }
-      
+
       return matchesSearch && matchesDepartment && matchesDesignation && matchesDate;
     });
 
@@ -2612,7 +2645,7 @@ export const Permissions = () => {
       </div>
     );
   }
-  
+
   if (error) {
     return (
       <div className="emp-dash">
@@ -2685,18 +2718,17 @@ export const Permissions = () => {
                   setShowDepartmentFilter(!showDepartmentFilter);
                   setShowDesignationFilter(false);
                 }}
-                className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-all bg-white whitespace-nowrap ${
-                  filterDepartment
+                className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-all bg-white whitespace-nowrap ${filterDepartment
                     ? "border-blue-500 text-blue-700 ring-2 ring-blue-500/10 bg-blue-50"
                     : "border-gray-300 text-gray-700 hover:bg-gray-50"
-                }`}
+                  }`}
               >
                 <FaBuilding className="text-gray-400 text-[10px]" />
                 <span className="truncate max-w-[80px]">{filterDepartment || "Dept"}</span>
                 <span className="text-gray-400 text-[10px]">▾</span>
               </button>
               {showDepartmentFilter && (
-                <div 
+                <div
                   className="fixed bg-white border border-gray-200 rounded-lg shadow-2xl min-w-[180px] max-h-60 overflow-y-auto"
                   style={{
                     zIndex: 99999,
@@ -2720,9 +2752,8 @@ export const Permissions = () => {
                         setFilterDepartment(dept);
                         setShowDepartmentFilter(false);
                       }}
-                      className={`px-3 py-2 text-xs cursor-pointer hover:bg-blue-50 ${
-                        filterDepartment === dept ? "bg-blue-50 text-blue-700 font-semibold" : "text-gray-700"
-                      }`}
+                      className={`px-3 py-2 text-xs cursor-pointer hover:bg-blue-50 ${filterDepartment === dept ? "bg-blue-50 text-blue-700 font-semibold" : "text-gray-700"
+                        }`}
                     >
                       {dept}
                     </div>
@@ -2738,18 +2769,17 @@ export const Permissions = () => {
                   setShowDesignationFilter(!showDesignationFilter);
                   setShowDepartmentFilter(false);
                 }}
-                className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-all bg-white whitespace-nowrap ${
-                  filterDesignation
+                className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-all bg-white whitespace-nowrap ${filterDesignation
                     ? "border-blue-500 text-blue-700 ring-2 ring-blue-500/10 bg-blue-50"
                     : "border-gray-300 text-gray-700 hover:bg-gray-50"
-                }`}
+                  }`}
               >
                 <FaUserTag className="text-gray-400 text-[10px]" />
                 <span className="truncate max-w-[80px]">{filterDesignation || "Design"}</span>
                 <span className="text-gray-400 text-[10px]">▾</span>
               </button>
               {showDesignationFilter && (
-                <div 
+                <div
                   className="fixed bg-white border border-gray-200 rounded-lg shadow-2xl min-w-[180px] max-h-60 overflow-y-auto"
                   style={{
                     zIndex: 99999,
@@ -2773,9 +2803,8 @@ export const Permissions = () => {
                         setFilterDesignation(des);
                         setShowDesignationFilter(false);
                       }}
-                      className={`px-3 py-2 text-xs cursor-pointer hover:bg-blue-50 ${
-                        filterDesignation === des ? "bg-blue-50 text-blue-700 font-semibold" : "text-gray-700"
-                      }`}
+                      className={`px-3 py-2 text-xs cursor-pointer hover:bg-blue-50 ${filterDesignation === des ? "bg-blue-50 text-blue-700 font-semibold" : "text-gray-700"
+                        }`}
                     >
                       {des}
                     </div>
@@ -2896,11 +2925,10 @@ export const Permissions = () => {
                     setShowDepartmentFilter(!showDepartmentFilter);
                     setShowDesignationFilter(false);
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-lg border transition-all bg-white ${
-                    filterDepartment
+                  className={`w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-lg border transition-all bg-white ${filterDepartment
                       ? "border-blue-500 text-blue-700 ring-2 ring-blue-500/10 bg-blue-50"
                       : "border-gray-300 text-gray-700"
-                  }`}
+                    }`}
                 >
                   <span className="flex items-center gap-2">
                     <FaBuilding className="text-gray-400" />
@@ -2926,9 +2954,8 @@ export const Permissions = () => {
                           setFilterDepartment(dept);
                           setShowDepartmentFilter(false);
                         }}
-                        className={`px-3 py-2.5 text-sm cursor-pointer hover:bg-blue-50 ${
-                          filterDepartment === dept ? "bg-blue-50 text-blue-700 font-semibold" : "text-gray-700"
-                        }`}
+                        className={`px-3 py-2.5 text-sm cursor-pointer hover:bg-blue-50 ${filterDepartment === dept ? "bg-blue-50 text-blue-700 font-semibold" : "text-gray-700"
+                          }`}
                       >
                         {dept}
                       </div>
@@ -2944,11 +2971,10 @@ export const Permissions = () => {
                     setShowDesignationFilter(!showDesignationFilter);
                     setShowDepartmentFilter(false);
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-lg border transition-all bg-white ${
-                    filterDesignation
+                  className={`w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-lg border transition-all bg-white ${filterDesignation
                       ? "border-blue-500 text-blue-700 ring-2 ring-blue-500/10 bg-blue-50"
                       : "border-gray-300 text-gray-700"
-                  }`}
+                    }`}
                 >
                   <span className="flex items-center gap-2">
                     <FaUserTag className="text-gray-400" />
@@ -2974,9 +3000,8 @@ export const Permissions = () => {
                           setFilterDesignation(des);
                           setShowDesignationFilter(false);
                         }}
-                        className={`px-3 py-2.5 text-sm cursor-pointer hover:bg-blue-50 ${
-                          filterDesignation === des ? "bg-blue-50 text-blue-700 font-semibold" : "text-gray-700"
-                        }`}
+                        className={`px-3 py-2.5 text-sm cursor-pointer hover:bg-blue-50 ${filterDesignation === des ? "bg-blue-50 text-blue-700 font-semibold" : "text-gray-700"
+                          }`}
                       >
                         {des}
                       </div>
@@ -3054,7 +3079,7 @@ export const Permissions = () => {
               <div className="emp-dash__stat-value">{pendingCount}</div>
               <div className="emp-dash__stat-meta">awaiting review</div>
             </div>
-            
+
             <div className="emp-dash__stat">
               <div className="emp-dash__stat-top">
                 <span className="emp-dash__stat-label">Approved</span>
@@ -3103,7 +3128,7 @@ export const Permissions = () => {
           </div>
         ) : (
           <div className="emp-dash__card mb-6">
-            
+
             {/* Desktop Table View */}
             <div className="emp-dash__table-wrap hidden sm:block">
               <table className="emp-dash__table">
@@ -3154,15 +3179,14 @@ export const Permissions = () => {
                       </td>
                       <td className="text-center whitespace-nowrap">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
-                            p.status === "APPROVED"
+                          className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${p.status === "APPROVED"
                               ? "bg-green-50 text-green-700 border border-green-200"
                               : p.status === "COMPLETED"
                                 ? "bg-blue-50 text-blue-700 border border-blue-200"
                                 : p.status === "PENDING"
                                   ? "bg-amber-50 text-amber-700 border border-amber-200"
                                   : "bg-red-50 text-red-700 border border-red-200"
-                          }`}
+                            }`}
                         >
                           {p.status === "COMPLETED" ? "IN DUTY" : p.status}
                         </span>
@@ -3208,17 +3232,16 @@ export const Permissions = () => {
                       <h4 className="font-semibold text-gray-900 text-sm">{p.employeeName}</h4>
                       <span className="text-xs text-gray-500">{p.employeeId || 'N/A'}</span>
                     </div>
-                    
+
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
-                        p.status === "APPROVED"
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${p.status === "APPROVED"
                           ? "bg-green-50 text-green-700 border border-green-200"
                           : p.status === "COMPLETED"
                             ? "bg-blue-50 text-blue-700 border border-blue-200"
                             : p.status === "PENDING"
                               ? "bg-amber-50 text-amber-700 border border-amber-200"
                               : "bg-red-50 text-red-700 border border-red-200"
-                      }`}
+                        }`}
                     >
                       {p.status === "COMPLETED" ? "IN DUTY" : p.status}
                     </span>
@@ -3285,16 +3308,15 @@ export const Permissions = () => {
                     Showing <strong>{indexOfFirstItem + 1}</strong> to <strong>{Math.min(indexOfLastItem, filteredPermissions.length)}</strong> of <strong>{filteredPermissions.length}</strong>
                   </span>
                 </div>
-                
+
                 <div className="flex items-center gap-1.5">
                   <button
                     onClick={handlePrevPage}
                     disabled={pagination.currentPage === 1}
-                    className={`px-2 py-1 text-xs font-semibold border rounded-lg transition-all ${
-                      pagination.currentPage === 1
+                    className={`px-2 py-1 text-xs font-semibold border rounded-lg transition-all ${pagination.currentPage === 1
                         ? "text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed"
                         : "text-gray-700 bg-white hover:bg-gray-55 border-gray-300 shadow-sm"
-                    }`}
+                      }`}
                   >
                     Prev
                   </button>
@@ -3304,11 +3326,10 @@ export const Permissions = () => {
                       key={i}
                       onClick={() => typeof page === 'number' ? handlePageClick(page) : null}
                       disabled={page === "..."}
-                      className={`px-2.5 py-1 text-xs font-semibold border rounded-lg transition-all min-w-[28px] ${
-                        pagination.currentPage === page
+                      className={`px-2.5 py-1 text-xs font-semibold border rounded-lg transition-all min-w-[28px] ${pagination.currentPage === page
                           ? "text-white bg-blue-600 border-blue-600 shadow-sm"
                           : "text-gray-700 bg-white hover:bg-gray-55 border-gray-300"
-                      }`}
+                        }`}
                     >
                       {page}
                     </button>
@@ -3317,11 +3338,10 @@ export const Permissions = () => {
                   <button
                     onClick={handleNextPage}
                     disabled={pagination.currentPage === pagination.totalPages}
-                    className={`px-2 py-1 text-xs font-semibold border rounded-lg transition-all ${
-                      pagination.currentPage === pagination.totalPages
+                    className={`px-2 py-1 text-xs font-semibold border rounded-lg transition-all ${pagination.currentPage === pagination.totalPages
                         ? "text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed"
                         : "text-gray-700 bg-white hover:bg-gray-55 border-gray-300 shadow-sm"
-                    }`}
+                      }`}
                   >
                     Next
                   </button>

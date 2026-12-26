@@ -11,7 +11,8 @@ const Events = () => {
   const [events, setEvents] = useState([]);
   const [filteredEvents, setFilteredEvents] = useState([]);
   // ✅ API se aane wale stats
-  const [stats, setStats] = useState({ totalEvents: 0, totalBirthdays: 0, totalAnniversaries: 0 });
+  const [clientId, setClientId] = useState("");
+const [stats, setStats] = useState({ totalEvents: 0, totalBirthdays: 0, totalAnniversaries: 0 });
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState('All');
@@ -19,9 +20,10 @@ const Events = () => {
   const [showMobileFilters, setShowMobileFilters] = useState(false);
 
   // ✅ NAYA: API Call function (server-side filtering ke saath)
-  const fetchCompanyEvents = useCallback(async () => {
-    try {
-      setLoading(true);
+const fetchCompanyEvents = useCallback(async () => {
+  if (!clientId) return;   // ✅ clientId ready hone tak wait
+  try {
+    setLoading(true);
       
       const params = new URLSearchParams();
       if (selectedMonth) params.append('month', selectedMonth);
@@ -32,12 +34,14 @@ const Events = () => {
         };
         params.append('type', typeMap[activeTab] || activeTab);
       }
-      if (searchTerm) params.append('search', searchTerm);
+if (searchTerm) params.append('search', searchTerm);
 
-      // Aapka naya API endpoint
-      const response = await axios.get(
-        `http://62.72.29.27:6098/api/events/company-by-employee?${params.toString()}`
-      );
+// ✅ clientId query me bhejo
+if (clientId) params.append('clientId', clientId);
+
+const response = await axios.get(
+  `http://localhost:6098/api/events/company-by-employee?${params.toString()}`
+);
 
       if (response.data.success) {
         const { stats: fetchedStats, events: fetchedEvents } = response.data;
@@ -58,12 +62,26 @@ const Events = () => {
     } finally {
       setLoading(false);
     }
-  }, [selectedMonth, activeTab, searchTerm]);
+  }, [selectedMonth, activeTab, searchTerm, clientId]);
 
   // ✅ Jab bhi filter change ho, API call karo
-  useEffect(() => {
-    fetchCompanyEvents();
-  }, [fetchCompanyEvents]);
+// ✅ Step 1: clientId resolve karo
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+  if (!cid) {
+    try {
+      const user = JSON.parse(localStorage.getItem("user") || "{}");
+      cid = user.clientId || user.client_id || "";
+    } catch {}
+  }
+  console.log("✅ Events clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
+
+// ✅ Step 2: clientId ready hone pe fetch karo
+useEffect(() => {
+  if (clientId) fetchCompanyEvents();
+}, [fetchCompanyEvents, clientId]);
 
   const handleCardClick = (type) => {
     if (type === 'Birthday') setActiveTab('Birthdays');

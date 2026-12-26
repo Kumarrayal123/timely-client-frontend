@@ -24,11 +24,12 @@ import axios from 'axios';
 import "./EmployeeList.css";
 import "./EmployeeDashboard.css";
 
-const API_BASE_URL = 'http://62.72.29.27:6098';
+const API_BASE_URL = 'http://localhost:6098';
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 
 export default function EmployeeLocations() {
   const [employees, setEmployees] = useState([]);
+  const [clientId, setClientId] = useState("");   // ✅ ADD
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [stats, setStats] = useState({ total: 0, withAddress: 0, withoutAddress: 0 });
@@ -69,31 +70,66 @@ export default function EmployeeLocations() {
     saveStatusTimeoutRef.current = setTimeout(() => setSaveStatus(''), 3500);
   };
 
-  const fetchEmployeeLocations = async () => {
-    try {
-      setLoading(true);
-      setError('');
-      const response = await axios.get(`${API_BASE_URL}/api/employees/employee-locations`);
-      if (response.data.success) {
-        setEmployees(response.data.employees || []);
-        setStats(response.data.stats || { total: 0, withAddress: 0, withoutAddress: 0 });
-        toast.success(`Loaded ${response.data.employees?.length || 0} employee locations`);
-      } else {
-        setError(response.data.message || 'Failed to fetch employee locations');
-        toast.error(response.data.message || 'Failed to fetch employee locations');
-      }
-    } catch (err) {
-      console.error('❌ Error fetching employee locations:', err);
-      setError(err.response?.data?.message || 'Error fetching employee locations. Please try again.');
-      toast.error('Failed to load employee locations');
-    } finally {
-      setLoading(false);
-    }
-  };
+ const fetchEmployeeLocations = async (cid = clientId) => {
+  try {
+    setLoading(true);
+    setError('');
+    if (!cid) return;   // ✅ clientId ready hone tak wait
 
-  useEffect(() => {
-    fetchEmployeeLocations();
-  }, []);
+    const response = await axios.get(`${API_BASE_URL}/api/employees/employee-locations`, {
+      params: { clientId: cid }
+    });
+    if (response.data.success) {
+      setEmployees(response.data.employees || []);
+      setStats(response.data.stats || { total: 0, withAddress: 0, withoutAddress: 0 });
+      toast.success(`Loaded ${response.data.employees?.length || 0} employee locations`);
+    } else {
+      setError(response.data.message || 'Failed to fetch employee locations');
+      toast.error(response.data.message || 'Failed to fetch employee locations');
+    }
+  } catch (err) {
+    console.error('❌ Error fetching employee locations:', err);
+    setError(err.response?.data?.message || 'Error fetching employee locations. Please try again.');
+    toast.error('Failed to load employee locations');
+  } finally {
+    setLoading(false);
+  }
+};
+
+// ✅ Step 1: clientId resolve karo
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+  if (!cid) {
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+      }
+    } catch (e) { console.warn("user parse failed", e); }
+  }
+
+  if (!cid) {
+    try {
+      const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        cid = payload.clientId || payload.client_id || "";
+      }
+    } catch (e) { console.warn("token parse failed", e); }
+  }
+
+  console.log("✅ EmployeeLocations clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
+
+// ✅ Step 2: clientId ready hone pe fetch karo
+useEffect(() => {
+  if (clientId) fetchEmployeeLocations(clientId);
+}, [clientId]);
+
+
 
   // ─── Derived filter options ───
   const departments = useMemo(
@@ -621,7 +657,7 @@ export default function EmployeeLocations() {
 
             {/* Refresh */}
             <button
-              onClick={fetchEmployeeLocations}
+              onClick={() => fetchEmployeeLocations(clientId)}
               disabled={loading}
               className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-all shadow-sm whitespace-nowrap"
             >
@@ -953,7 +989,7 @@ export default function EmployeeLocations() {
               </div>
               <div className="pt-3 border-t border-gray-200 grid grid-cols-2 gap-2">
                 <button
-                  onClick={fetchEmployeeLocations}
+                  onClick={() => fetchEmployeeLocations(clientId)}
                   disabled={loading}
                   className="flex items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
                 >
@@ -1067,7 +1103,7 @@ export default function EmployeeLocations() {
               <p className="text-xs text-red-600 mt-0.5">{error}</p>
             </div>
             <button
-              onClick={fetchEmployeeLocations}
+              onClick={() => fetchEmployeeLocations(clientId)}
               className="px-3 py-1 text-xs font-semibold text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-100"
             >
               Retry

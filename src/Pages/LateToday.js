@@ -16,6 +16,7 @@ const LateToday = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [employees, setEmployees] = useState([]);
+  const [clientId, setClientId] = useState("");   // ✅ ADD
   const [allDatesCount, setAllDatesCount] = useState(1);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   
@@ -82,9 +83,38 @@ const LateToday = () => {
     setUniqueDesignations(Array.from(designations).sort());
   };
 
-  useEffect(() => {
-    fetchLateAttendance();
-  }, [fromDate, toDate, selectedMonth]);
+
+  // ✅ Step 1: clientId resolve karo (mount pe)
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+  if (!cid) {
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+      }
+    } catch (e) { console.warn("user parse failed", e); }
+  }
+
+  if (!cid) {
+    try {
+      const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        cid = payload.clientId || payload.client_id || "";
+      }
+    } catch (e) { console.warn("token parse failed", e); }
+  }
+
+  console.log("✅ LateToday clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
+
+useEffect(() => {
+  if (clientId) fetchLateAttendance();
+}, [fromDate, toDate, selectedMonth, clientId]);
 
   useEffect(() => {
     filterRecords();
@@ -367,12 +397,18 @@ const LateToday = () => {
         params.append('toDate', startDate);
       }
 
-      const [empResp, shiftsResp, masterShiftsResp, attendanceResp] = await Promise.all([
-        axios.get(`${BASE_URL}/employees/get-employees`),
-        axios.get(`${BASE_URL}/shifts/assignments`),
-        axios.get(`${BASE_URL}/shifts/master`),
-        axios.get(`${BASE_URL}/attendance/allattendance${params.toString() ? `?${params.toString()}` : ''}`)
-      ]);
+const [empResp, shiftsResp, masterShiftsResp, attendanceResp] = await Promise.all([
+  axios.get(`${BASE_URL}/employees/get-employees`, {
+    params: { clientId: clientId }
+  }),
+  axios.get(`${BASE_URL}/shifts/assignments`, {
+    params: { clientId: clientId }
+  }),
+  axios.get(`${BASE_URL}/shifts/master`, {
+    params: { clientId: clientId }
+  }),
+  axios.get(`${BASE_URL}/attendance/allattendance${params.toString() ? `?${params.toString()}` : ''}`)
+]);
 
       const employeesData = empResp.data || [];
       const activeEmployees = employeesData.filter(emp => !isEmployeeHidden(emp));
@@ -659,7 +695,7 @@ const LateToday = () => {
 
             {/* Refresh Button */}
             <button
-              onClick={fetchLateAttendance}
+              onClick={() => fetchLateAttendance()}
               className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-all shadow-sm whitespace-nowrap"
             >
               <FiRefreshCw className="w-3 h-3" />
@@ -855,7 +891,7 @@ const LateToday = () => {
               <div className="pt-3 border-t border-gray-200 space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <button
-                    onClick={fetchLateAttendance}
+                    onClick={() => fetchLateAttendance()}
                     className="flex items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-all shadow-sm"
                   >
                     <FiRefreshCw className="w-4 h-4" />

@@ -48,6 +48,7 @@ const StatusBadge = ({ status }) => {
 };
 
 const OtherExpenseAdmin = () => {
+  const [clientId, setClientId] = useState("");   // ✅ ADD
   const [expenses, setExpenses] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -89,30 +90,71 @@ const OtherExpenseAdmin = () => {
   const [editCategoryName, setEditCategoryName] = useState("");
   const [isCatLoading, setIsCatLoading] = useState(false);
 
-  useEffect(() => {
+// ✅ Step 1: clientId resolve karo
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+  if (!cid) {
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+      }
+    } catch (e) { console.warn("user parse failed", e); }
+  }
+
+  if (!cid) {
+    try {
+      const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        cid = payload.clientId || payload.client_id || "";
+      }
+    } catch (e) { console.warn("token parse failed", e); }
+  }
+
+  console.log("✅ OtherExpenseAdmin clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
+
+// ✅ Step 2: clientId ready hone pe fetch karo
+useEffect(() => {
+  if (clientId) {
     fetchExpenses(page);
     fetchCategories();
-  }, [page]);
+  }
+}, [page, clientId]);
 
-  const fetchCategories = async () => {
-    try {
-      const res = await axios.get(`${API_BASE_URL}/expense/allexpensecategories`);
-      if (res.data.success) setCategories(res.data.data);
-    } catch (err) { console.error(err); }
-  };
+const fetchCategories = async () => {
+  if (!clientId) return;   // ✅ clientId ready hone tak wait
+  try {
+    const res = await axios.get(`${API_BASE_URL}/expense/allexpensecategories`, {
+      params: { clientId: clientId }
+    });
+    if (res.data.success) setCategories(res.data.data);
+  } catch (err) { console.error(err); }
+};
 
-  const fetchExpenses = async (pageNumber) => {
-    setLoading(true);
-    try {
-      const res = await axios.get(`${API_BASE_URL}/expense/allotherexpenses?page=${pageNumber}&limit=${limit}`);
-      if (res.data.success) {
-        const others = res.data.data.filter(e => e.category !== "Travel");
-        setExpenses(others);
-        setTotalPages(res.data.pagination?.totalPages || 1);
-        setTotalRecords(res.data.pagination?.totalRecords || others.length);
+const fetchExpenses = async (pageNumber) => {
+  if (!clientId) return;   // ✅ clientId ready hone tak wait
+  setLoading(true);
+  try {
+    const res = await axios.get(`${API_BASE_URL}/expense/allotherexpenses`, {
+      params: {
+        page: pageNumber,
+        limit: limit,
+        clientId: clientId
       }
-    } catch (err) { console.error(err); } finally { setLoading(false); }
-  };
+    });
+    if (res.data.success) {
+      const others = res.data.data.filter(e => e.category !== "Travel");
+      setExpenses(others);
+      setTotalPages(res.data.pagination?.totalPages || 1);
+      setTotalRecords(res.data.pagination?.totalRecords || others.length);
+    }
+  } catch (err) { console.error(err); } finally { setLoading(false); }
+};
 
   // ====== CATEGORY CRUD LOGIC ======
   const handleAddCategory = async () => {
@@ -122,10 +164,11 @@ const OtherExpenseAdmin = () => {
       const colors = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#ec4899", "#64748b", "#14b8a6", "#f97316"];
       const randomColor = colors[Math.floor(Math.random() * colors.length)];
       
-      const res = await axios.post(`${API_BASE_URL}/expense/addexpensecategory`, { 
-        name: newCategoryName.trim(),
-        color: randomColor
-      });
+const res = await axios.post(`${API_BASE_URL}/expense/addexpensecategory`, { 
+  name: newCategoryName.trim(),
+  color: randomColor,
+  clientId: clientId   // ✅ body me bhejo
+});
       
       if (res.data.success) {
         setCategories(prev => [res.data.data, ...prev]);

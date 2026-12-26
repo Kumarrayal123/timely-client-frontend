@@ -83,16 +83,30 @@ const buildTodayCheckInMap = (attendanceRecords) => {
   return checkInMap;
 };
 
+// ✅ clientId (login ke time localStorage me save hota hai) — backend har API me query me maangta hai
+const getClientId = () => String(localStorage.getItem("clientId") || "").trim().toUpperCase();
+
+// ✅ Koi call fail ho (400/500) to poora page crash na ho — khali data maan lo
+const safeGet = async (url, params) => {
+  try {
+    return await axios.get(url, { params });
+  } catch (error) {
+    console.warn(`attendance alert: ${url} failed`, error?.response?.status || error.message);
+    return { data: null };
+  }
+};
+
 export const fetchAttendanceAlerts = async () => {
   const now = new Date();
+  const clientId = getClientId();
 
   const [employeesRes, shiftsRes, attendanceRes] = await Promise.all([
-    axios.get(`${API_BASE_URL}/employees/get-employees`),
-    axios.get(`${API_BASE_URL}/shifts/assignments`),
-    axios.get(`${API_BASE_URL}/attendance/today`),
+    safeGet(`${API_BASE_URL}/employees/get-employees`, { clientId }),
+    safeGet(`${API_BASE_URL}/shifts/assignments`, { clientId }),
+    safeGet(`${API_BASE_URL}/attendance/today`, { clientId }),
   ]);
 
-  const employees = (employeesRes.data || []).filter((emp) => !isEmployeeHidden(emp));
+  const employees = (Array.isArray(employeesRes.data) ? employeesRes.data : []).filter((emp) => !isEmployeeHidden(emp));
   const employeeMap = new Map(
     employees.map((emp) => [String(emp.employeeId || emp._id), emp])
   );

@@ -910,6 +910,7 @@ const FullCalendarModal = ({
 // MAIN WEEK OFF COMPONENT
 // =========================================================================
 export default function WeekOff() {
+  const [clientId, setClientId] = useState("");   // ✅ ADD
   const [allEmployees, setAllEmployees] = useState([]);
   const [weekOffRecords, setWeekOffRecords] = useState([]);
   const [masterShifts, setMasterShifts] = useState([]);
@@ -1116,9 +1117,38 @@ export default function WeekOff() {
     }
   }, [error]);
 
-  useEffect(() => {
-    loadData();
-  }, []);
+
+  // ✅ Step 1: clientId resolve karo
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+  if (!cid) {
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+      }
+    } catch (e) { console.warn("user parse failed", e); }
+  }
+
+  if (!cid) {
+    try {
+      const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        cid = payload.clientId || payload.client_id || "";
+      }
+    } catch (e) { console.warn("token parse failed", e); }
+  }
+
+  console.log("✅ WeekOff clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
+
+useEffect(() => {
+  if (clientId) loadData();
+}, [clientId]);
 
   const loadData = async (noCache = false) => {
     setLoading(true);
@@ -1139,11 +1169,14 @@ export default function WeekOff() {
     }
   };
 
-  const fetchWorkspaceData = async (noCache = false) => {
-    try {
-      const res = await axios.get(`${API_BASE_URL}/shifts/workspace-data`, {
-        params: noCache ? { noCache: 'true' } : undefined
-      });
+const fetchWorkspaceData = async (noCache = false) => {
+  if (!clientId) return false;   // ✅ clientId ready hone tak wait
+  try {
+    const params = { clientId: clientId };
+    if (noCache) params.noCache = 'true';
+    const res = await axios.get(`${API_BASE_URL}/shifts/workspace-data`, { params });
+
+
       if (res.data?.success && res.data.data) {
         const ws = res.data.data;
         setWeekOffRecords(ws.weekOffRecords?.data || []);
@@ -1217,55 +1250,67 @@ export default function WeekOff() {
     }
   };
 
-  const fetchEmployees = async () => {
-    try {
-      const res = await axios.get(`${API_BASE_URL}/employees/get-employees`);
-      if (Array.isArray(res.data)) {
-        setAllEmployees(res.data);
-      }
-    } catch (e) {
-      console.error('Error fetching employees:', e);
+const fetchEmployees = async () => {
+  if (!clientId) return;   // ✅ clientId ready hone tak wait
+  try {
+    const res = await axios.get(`${API_BASE_URL}/employees/get-employees`, {
+      params: { clientId: clientId }
+    });
+    if (Array.isArray(res.data)) {
+      setAllEmployees(res.data);
     }
-  };
+  } catch (e) {
+    console.error('Error fetching employees:', e);
+  }
+};
 
-  const fetchWeekOffRecords = async () => {
-    const ok = await fetchWorkspaceData(true);
-    if (ok) return;
-    try {
-      const res = await axios.get(`${API_BASE_URL}/shifts/week-off`);
-      if (res.data.success) {
-        setWeekOffRecords(res.data.data || []);
-      }
-    } catch (err) {
-      console.error('Failed to fetch week-off records:', err);
+const fetchWeekOffRecords = async () => {
+  if (!clientId) return;
+  const ok = await fetchWorkspaceData(true);
+  if (ok) return;
+  try {
+    const res = await axios.get(`${API_BASE_URL}/shifts/week-off`, {
+      params: { clientId: clientId }
+    });
+    if (res.data.success) {
+      setWeekOffRecords(res.data.data || []);
     }
-  };
+  } catch (err) {
+    console.error('Failed to fetch week-off records:', err);
+  }
+};
 
-  const fetchMasterShifts = async () => {
-    const ok = await fetchWorkspaceData(true);
-    if (ok) return;
-    try {
-      const res = await axios.get(`${API_BASE_URL}/shifts/master`);
-      if (res.data.success && Array.isArray(res.data.data)) {
-        setMasterShifts(res.data.data);
-      }
-    } catch (err) {
-      console.error('Failed to fetch master shifts:', err);
+const fetchMasterShifts = async () => {
+  if (!clientId) return;
+  const ok = await fetchWorkspaceData(true);
+  if (ok) return;
+  try {
+    const res = await axios.get(`${API_BASE_URL}/shifts/master`, {
+      params: { clientId: clientId }
+    });
+    if (res.data.success && Array.isArray(res.data.data)) {
+      setMasterShifts(res.data.data);
     }
-  };
+  } catch (err) {
+    console.error('Failed to fetch master shifts:', err);
+  }
+};
 
-  const fetchShiftAssignments = async () => {
-    const ok = await fetchWorkspaceData(true);
-    if (ok) return;
-    try {
-      const res = await axios.get(`${API_BASE_URL}/shifts/assignments`);
-      if (res.data.success && Array.isArray(res.data.data)) {
-        setShiftAssignments(res.data.data);
-      }
-    } catch (err) {
-      console.error('Failed to fetch shift assignments:', err);
+const fetchShiftAssignments = async () => {
+  if (!clientId) return;
+  const ok = await fetchWorkspaceData(true);
+  if (ok) return;
+  try {
+    const res = await axios.get(`${API_BASE_URL}/shifts/assignments`, {
+      params: { clientId: clientId }
+    });
+    if (res.data.success && Array.isArray(res.data.data)) {
+      setShiftAssignments(res.data.data);
     }
-  };
+  } catch (err) {
+    console.error('Failed to fetch shift assignments:', err);
+  }
+};
 
   const fetchWorkTypes = async () => {
     try {

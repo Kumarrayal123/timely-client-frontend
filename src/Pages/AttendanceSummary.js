@@ -58,6 +58,7 @@ const holidayAppliesToDepartment = (holiday, employeeDepartment) => {
 };
 
 export default function AttendanceSummary() {
+  const [clientId, setClientId] = useState("");   // ✅ ADD
   const [editedRows, setEditedRows] = useState({});
   const [shiftsData, setShiftsData] = useState([]);
   const [masterShifts, setMasterShifts] = useState([]);
@@ -73,6 +74,34 @@ export default function AttendanceSummary() {
       setHolidays([]);
     }
   };
+
+  // ✅ Step 1: clientId resolve karo (mount pe)
+useEffect(() => {
+  let cid = localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+
+  if (!cid) {
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        cid = user.clientId || user.client_id || user.client?._id || user.client?.id || "";
+      }
+    } catch (e) { console.warn("user parse failed", e); }
+  }
+
+  if (!cid) {
+    try {
+      const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+      if (token) {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        cid = payload.clientId || payload.client_id || "";
+      }
+    } catch (e) { console.warn("token parse failed", e); }
+  }
+
+  console.log("✅ AttendanceSummary clientId:", cid);
+  if (cid) setClientId(cid);
+}, []);
   const [searchTerm, setSearchTerm] = useState("");
   
   const [filterDepartment, setFilterDepartment] = useState("");
@@ -1753,6 +1782,7 @@ const downloadCombinedExcel = async () => {
 
   // ⚡ FAST: Parallel fetch using workspace-data (cached ~1-2ms) + page-data
   const fetchAllData = async () => {
+      if (!clientId) return;   // ✅ clientId ready hone tak wait
     try {
       setLoading(true);
       setError("");
@@ -1765,10 +1795,13 @@ const downloadCombinedExcel = async () => {
       }
       params.append("limit", "500");
 
-      const [wsRes, pageRes] = await Promise.all([
-        fetch(`${BASE_URL}/shifts/workspace-data?noCache=true`).catch(() => null),
-        fetch(`${BASE_URL}/attendancesummary/page-data?${params}`),
-      ]);
+// ✅ clientId query me add karo
+params.append("clientId", clientId);
+
+const [wsRes, pageRes] = await Promise.all([
+  fetch(`${BASE_URL}/shifts/workspace-data?noCache=true&clientId=${clientId}`).catch(() => null),
+  fetch(`${BASE_URL}/attendancesummary/page-data?${params}`),
+]);
 
       let workspaceLoaded = false;
       if (wsRes && wsRes.ok) {
@@ -1788,11 +1821,11 @@ const downloadCombinedExcel = async () => {
 
       if (!workspaceLoaded) {
         try {
-          const [shiftsRes, assignmentsRes, weekOffRes] = await Promise.all([
-            fetch(`${BASE_URL}/shifts/master`).catch(() => null),
-            fetch(`${BASE_URL}/shifts/assignments`).catch(() => null),
-            fetch(`${BASE_URL}/shifts/week-off`).catch(() => null),
-          ]);
+const [shiftsRes, assignmentsRes, weekOffRes] = await Promise.all([
+  fetch(`${BASE_URL}/shifts/master?clientId=${clientId}`).catch(() => null),
+  fetch(`${BASE_URL}/shifts/assignments?clientId=${clientId}`).catch(() => null),
+  fetch(`${BASE_URL}/shifts/week-off?clientId=${clientId}`).catch(() => null),
+]);
           if (shiftsRes?.ok) {
             const r = await shiftsRes.json();
             if (r.success) setMasterShifts(r.data || []);
@@ -3144,7 +3177,7 @@ const downloadCombinedExcel = async () => {
         clearTimeout(saveStatusTimeoutRef.current);
       }
     };
-  }, []);
+  }, [clientId]); // ✅ clientId milte hi data fetch hoga
 
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;

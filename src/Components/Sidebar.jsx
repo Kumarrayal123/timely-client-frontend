@@ -2424,6 +2424,7 @@
 //   );
 // };
 // export default Sidebar;
+
 import axios from "axios";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -2495,6 +2496,7 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
       "/locationlist": "Location",
       "/events": "Events",
       "/holidays-calendar": "Holidays",
+      "/camp": "Camps",
     };
     return pathMap[path] || "Dashboard";
   };
@@ -2595,21 +2597,27 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
   const isActive = (path) => activeItem === path;
 
   // ─────────────────────────────────────────────
-  // Toggle section (sub-items open/close)
+  // Toggle section (accordion — sirf ek open rahega)
   // ─────────────────────────────────────────────
   const toggleSection = (label) => {
-    setOpenSections((prev) => ({
-      ...prev,
-      [label]: !prev[label],
-    }));
+    setOpenSections((prev) => {
+      if (prev[label]) {
+        // already open → close it
+        return { ...prev, [label]: false };
+      }
+      // close all others, open only this one
+      return { [label]: true };
+    });
   };
 
-  // Nested toggle
+  // Nested toggle (accordion — sirf ek nested open rahega)
   const toggleNested = (key) => {
-    setOpenNested((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
+    setOpenNested((prev) => {
+      if (prev[key]) {
+        return { ...prev, [key]: false };
+      }
+      return { [key]: true };
+    });
   };
 
   // ─────────────────────────────────────────────
@@ -2624,13 +2632,6 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
     { icon: <i className="ri-stethoscope-line"></i>, name: "Doctor Profiles", path: "/doctor-management" },
     { icon: <i className="ri-service-line"></i>, name: "Services", path: "/services" },
     { icon: <i className="ri-mail-open-line"></i>, name: "Letter Head", path: "/letterhead" },
-  ];
-
-  // ─────────────────────────────────────────────
-  // Camp sub items (static)
-  // ─────────────────────────────────────────────
-  const campSubItems = [
-    { name: "Camps", path: null, icon: null },
   ];
 
   // ─────────────────────────────────────────────
@@ -2745,7 +2746,7 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
         : isHiring
         ? [] // ✅ Hiring ke backend subItems hide — direct link pe navigate karega
         : isCamp
-        ? campSubItems // ✅ Camp me sirf "Camps" dikhega
+        ? [] // ✅ Camp ke subItems hide — direct click pe /camp navigate
         : (Array.isArray(prod.subItems) ? prod.subItems : []).map((sub) => ({
             name: sub,
             path: null,
@@ -2806,6 +2807,19 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
       }
       return;
     }
+
+    // ✅ Camp section click → navigate to /camp
+    if (section.isCamp) {
+      navigate("/camp");
+      if (isMobile) {
+        setIsCollapsed(true);
+      }
+      if (onLinkClick) {
+        onLinkClick();
+      }
+      return;
+    }
+
     toggleSection(section.key);
   };
 
@@ -2996,7 +3010,7 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
 
                     return (
                       <div key={section.key} className="mb-1">
-                        {/* Section header */}
+                        {/* Section header — ✅ highlight sirf Hiring par */}
                         <div
                           onClick={() => handleSectionClick(section)}
                           className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer sidebar-item ${
@@ -3033,7 +3047,7 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                               >
                                 {section.label}
                               </span>
-                              {/* Hiring section me arrow ki jagah external-link icon */}
+                              {/* ✅ external-link icon sirf Hiring par; Camp par normal arrow */}
                               <span
                                 className={`ml-auto ${
                                   section.isHiring ? "text-white" : "text-gray-400"
@@ -3057,9 +3071,10 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                         {!isCollapsed &&
                           isOpen &&
                           !section.isHiring &&
+                          !section.isCamp &&
                           (section.subItems.length > 0 || section.isHrms) && (
                             <div className="ml-6 mt-0.5 pl-3 border-l border-gray-200 space-y-0.5">
-                              {/* Normal subItems (OPD / Camp) */}
+                              {/* Normal subItems (OPD) */}
                               {section.subItems.map((sub, sIdx) => {
                                 const subActive = sub.path ? isActive(sub.path) : false;
 
@@ -3099,9 +3114,17 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                                 );
                               })}
 
-                              {/* 👇 HRMS ke andar nested sub-sections */}
+                              {/* 👇 HRMS ke andar nested sub-sections — Admin sabse upar */}
                               {section.isHrms && (
                                 <>
+                                  {renderNestedBlock({
+                                    title: "Admin",
+                                    icon: <i className="ri-admin-line"></i>,
+                                    openKey: admKey,
+                                    isOpen: !!openNested[admKey],
+                                    items: adminNestedItems,
+                                  })}
+
                                   {renderNestedBlock({
                                     title: "Employees",
                                     icon: <i className="ri-team-line"></i>,
@@ -3124,14 +3147,6 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                                     openKey: reqKey,
                                     isOpen: !!openNested[reqKey],
                                     items: requestsNestedItems,
-                                  })}
-
-                                  {renderNestedBlock({
-                                    title: "Admin",
-                                    icon: <i className="ri-admin-line"></i>,
-                                    openKey: admKey,
-                                    isOpen: !!openNested[admKey],
-                                    items: adminNestedItems,
                                   })}
 
                                   {renderNestedBlock({
@@ -3219,7 +3234,7 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
               )}
             </>
           ) : (
-            /* ─── SOLO PLAN / DEFAULT: FLAT MENU (unchanged) ─── */
+            /* ─── SOLO PLAN / DEFAULT: FLAT MENU ─── */
             flatElements.map((item, idx) => (
               <div
                 key={idx}
