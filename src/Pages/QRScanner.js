@@ -69,7 +69,7 @@ const QRScanner = () => {
   const dropdownRef = useRef(null);
 
   // ─── API BASE URL ───
-  const API_URL = 'http://62.72.29.27:6098/api/admin';
+  const API_URL = 'http://213.210.36.199:6098/api/admin';
   const ATTENDANCE_URL = 'https://www.timelyhealth.in/attendance-by-id';
 
   // ─── FILTERED LOCATIONS ───
@@ -217,7 +217,7 @@ const QRScanner = () => {
     setApiLocationError('');
     
     try {
-      const response = await fetch('http://62.72.29.27:6098/api/location/alllocation');
+      const response = await fetch('http://213.210.36.199:6098/api/location/alllocation');
       const data = await response.json();
 
       if (data.locations && Array.isArray(data.locations)) {

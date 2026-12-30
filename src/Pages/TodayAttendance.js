@@ -17,7 +17,7 @@
 //     try {
 //       setLoading(true);
 //       const resp = await axios.get(
-//         "http://62.72.29.27:6098//api/attendance/today"
+//         "http://213.210.36.199:6098//api/attendance/today"
 //       );
 
 //       let records = resp.data.records || [];
@@ -131,7 +131,7 @@
 // import { useEffect, useState } from "react";
 // import { useNavigate } from "react-router-dom";
 
-// // const BASE_URL = "http://62.72.29.27:6098/"; // replace with your backend base URL
+// // const BASE_URL = "http://213.210.36.199:6098/"; // replace with your backend base URL
 
 // const TodayAttendance = () => {
 //   const [todayRecords, setTodayRecords] = useState([]);
@@ -146,7 +146,7 @@
 //   const fetchTodayAttendance = async () => {
 //     try {
 //       setLoading(true);
-//       const resp = await axios.get("http://62.72.29.27:6098//api/attendance/today");
+//       const resp = await axios.get("http://213.210.36.199:6098//api/attendance/today");
 //       if (resp.data && resp.data.records) {
 //         setTodayRecords(resp.data.records);
 //       }

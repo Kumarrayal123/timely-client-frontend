@@ -18,8 +18,8 @@ import {
   CreditCard
 } from 'lucide-react';
 
-const SLOTS_API = 'http://62.72.29.27:6098/api/appointment-slots/doctorslots';
-const BOOKING_API = 'http://62.72.29.27:6098/api/appointment-slots/book-online';
+const SLOTS_API = 'http://213.210.36.199:6098/api/appointment-slots/doctorslots';
+const BOOKING_API = 'http://213.210.36.199:6098/api/appointment-slots/book-online';
 const RAZORPAY_KEY_ID = 'rzp_test_TQkLWUaBkiSKBY';
 
 const BookingModal = ({

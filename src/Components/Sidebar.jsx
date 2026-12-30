@@ -2425,6 +2425,11 @@
 // };
 // export default Sidebar;
 
+
+
+
+
+
 import axios from "axios";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -2532,7 +2537,7 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
         }
 
         const res = await axios.get(
-          `http://62.72.29.27:6098/api/clients/myplan/${clientId}?clientId=${clientId}`
+          `http://213.210.36.199:6098/api/clients/myplan/${clientId}?clientId=${clientId}`
         );
 
         const data = res.data;

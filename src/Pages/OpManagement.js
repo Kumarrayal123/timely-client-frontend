@@ -1732,8 +1732,8 @@
 //   const nameInputRef = useRef(null);
 //   const searchTimeoutRef = useRef(null);
 
-//   //const API_BASE_INVURL = 'http://62.72.29.27:6098';
-//   const API_BASE_INVURL = 'http://62.72.29.27:6098';
+//   //const API_BASE_INVURL = 'http://213.210.36.199:6098';
+//   const API_BASE_INVURL = 'http://213.210.36.199:6098';
 
 
 
@@ -10478,8 +10478,6 @@
 // }
 
 
-
-
 // OpManagement.js — COMPLETE (Per-Category Independent Payment + Per-Item Status Sync)
 // ✅ FIX: Table columns properly ordered — PID → Created At → Patient → ... → Referred By → BILL → Actions
 import React, { useState, useEffect, useMemo, useRef } from "react";
@@ -12801,6 +12799,11 @@ export default function OpManagement() {
   const [bookings, setBookings] = useState([]);
   const [filterOptionsSource, setFilterOptionsSource] = useState([]); // ✅ dropdown options: ALL bookings (unfiltered)
   const [backendStats, setBackendStats] = useState(null);
+  // ✅ NEW: table view — "classic" (pehle jaisa) ya "latest" (row expand karke payment details)
+  const [viewMode, setViewMode] = useState("latest"); // ✅ default Latest View
+  const [expandedRows, setExpandedRows] = useState({});
+  const changeViewMode = (v) => setViewMode(v);
+  const toggleRowExpand = (id) => setExpandedRows((prev) => (prev[id] ? {} : { [id]: true })); // ✅ ek time par sirf ek row open
   const [categoryBreakdown, setCategoryBreakdown] = useState(null);
   // ✅ SERVER PAGINATION states
   const [categoryRevenueServer, setCategoryRevenueServer] = useState(null); // cards ka category revenue (poore filtered set ka, server se)
@@ -13442,8 +13445,8 @@ export default function OpManagement() {
   const nameInputRef = useRef(null);
   const searchTimeoutRef = useRef(null);
 
-  //const API_BASE_INVURL = 'http://62.72.29.27:6098';
-  const API_BASE_INVURL = 'http://62.72.29.27:6098';
+  //const API_BASE_INVURL = 'http://213.210.36.199:6098';
+  const API_BASE_INVURL = 'http://213.210.36.199:6098';
 
 
 
@@ -17302,6 +17305,8 @@ export default function OpManagement() {
         }
         .op-font .op-bold, .op-font .op-bold * { font-weight: 700 !important; }
         .op-font .op-semi, .op-font .op-semi * { font-weight: 600 !important; }
+        .op-font .op-latest-table tbody td, .op-font .op-latest-table tbody td *:not(svg):not(svg *) { font-size: var(--op-lt-fs, 16px) !important; }
+        .op-font .op-latest-table th:first-child, .op-font .op-latest-table td:first-child { padding-left: 30px !important; text-align: left !important; }
         .op-font { color: rgb(50, 49, 48); --op-fs: 14px; /* ← poore page ka font size yahin se badlo */ }
         .op-font .op-compact-table td { color: rgb(50, 49, 48); word-break: break-word; }
         .op-font .op-compact-table thead th, .op-font .op-compact-table thead th * {
@@ -17434,6 +17439,10 @@ export default function OpManagement() {
             </button>
           </div>
           <div className="flex items-center gap-1.5 justify-end flex-shrink-0">
+            <div className="inline-flex items-center h-9 rounded-lg border border-gray-300 bg-white overflow-hidden shadow-sm">
+              <button onClick={() => changeViewMode("latest")} className={`h-full px-3 text-xs font-semibold whitespace-nowrap transition-colors border-l border-gray-300 ${viewMode === "latest" ? "bg-blue-600 text-white" : "bg-white text-gray-700 hover:bg-gray-50"}`}>Latest</button>
+              <button onClick={() => changeViewMode("classic")} className={`h-full px-3 text-xs font-semibold whitespace-nowrap transition-colors ${viewMode === "classic" ? "bg-blue-600 text-white" : "bg-white text-gray-700 hover:bg-gray-50"}`}>Retro</button>
+            </div>
             <button onClick={handleAddNewPatient} className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 shadow-sm whitespace-nowrap"><FiPlus className="w-3.5 h-3.5" /> Add Customer</button>
             <button onClick={downloadCSV} className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-white bg-green-600 rounded-lg hover:bg-green-700 shadow-sm whitespace-nowrap"><FiDownload className="w-3.5 h-3.5" /></button>
             <button onClick={() => handleRoleBasedNavigate("/inactive-patients")} className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 shadow-sm whitespace-nowrap"><FiClock className="w-3.5 h-3.5 text-amber-600" /> Inactive</button>
@@ -19216,7 +19225,429 @@ export default function OpManagement() {
             <>
               {/* ✅ Table ka apna vertical + horizontal scroll: neeche jaye bina right scroll, header sticky */}
               <div ref={tableScrollRef} style={tableMaxH ? { maxHeight: `${tableMaxH}px` } : undefined} className="hidden lg:block overflow-auto max-h-[calc(100vh-160px)] !p-0">
-                <table className="emp-dash__table op-compact-table !w-full !mt-0 !border-spacing-y-0 [&_thead_th]:relative [&_thead_th]:before:content-[''] [&_thead_th]:before:absolute [&_thead_th]:before:left-0 [&_thead_th]:before:right-0 [&_thead_th]:before:-top-8 [&_thead_th]:before:h-8 [&_thead_th]:before:bg-[#f9fafb] [&_thead_th]:before:pointer-events-none [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-30 [&_thead]:!bg-[#f9fafb] [&_thead_tr]:!bg-[#f9fafb] [&_thead_th]:!bg-[#f9fafb] [&_thead_th]:![background-image:none] [&_thead_th]:!opacity-100 [&_thead]:shadow-[0_1px_0_0_rgb(229,231,235)] [&_tbody_td]:border-b [&_tbody_td]:border-slate-200">
+                {viewMode === "latest" ? (
+                  <table className="emp-dash__table op-compact-table op-latest-table !w-full !mt-0 !border-spacing-y-0 [&_thead_th]:relative [&_thead_th]:before:content-[''] [&_thead_th]:before:absolute [&_thead_th]:before:left-0 [&_thead_th]:before:right-0 [&_thead_th]:before:-top-8 [&_thead_th]:before:h-8 [&_thead_th]:before:bg-[#f9fafb] [&_thead_th]:before:pointer-events-none [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-30 [&_thead]:!bg-[#f9fafb] [&_thead_tr]:!bg-[#f9fafb] [&_thead_th]:!bg-[#f9fafb] [&_thead_th]:![background-image:none] [&_thead_th]:!opacity-100 [&_thead]:shadow-[0_1px_0_0_rgb(229,231,235)] [&_tbody_td]:border-b [&_tbody_td]:border-slate-200">
+                    <thead>
+                      <tr>
+                        <th style={{ width: "45px", textAlign: "center", paddingLeft: "16px" }}>#</th>
+                        <th style={{ minWidth: "110px", textAlign: "center" }}>PID</th>
+                        <th style={{ minWidth: "90px", textAlign: "center" }}>Reg. Time</th>
+                        <th style={{ minWidth: "150px" }}>Customer</th>
+                        <th style={{ minWidth: "70px", textAlign: "center" }}>Age/Gen</th>
+                        <th style={{ minWidth: "110px" }}>Phone</th>
+                        <th style={{ minWidth: "150px" }}>Doctor</th>
+                        <th style={{ textAlign: "center", minWidth: "100px" }}>B Type / Status</th>
+                        <th style={{ textAlign: "center", whiteSpace: "nowrap" }}>P Total</th>
+                        <th style={{ textAlign: "center" }}>DUE</th>
+                        <th style={{ textAlign: "center" }}>Paid</th>
+                        <th style={{ textAlign: "center", minWidth: "90px" }}>Referred By</th>
+                        <th style={{ textAlign: "center", minWidth: "150px" }}>Quick</th>
+                        <th style={{ textAlign: "center", minWidth: "100px" }}>Booked By</th>
+                        <th style={{ textAlign: "right" }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {currentPatients.map((patient, idx) => {
+                        const matchingBooking = getMatchingBooking(patient);
+                        const consultationPaymentStatus = getConsultationPaymentStatus(patient);
+                        const bookingStatus = getBookingStatus(patient);
+                        const appointmentDate = getAppointmentDate(patient);
+                        const slotTiming = getSlotTiming(patient);
+                        const statusColors = getStatusColors(bookingStatus);
+                        const referredByCustomer = matchingBooking?.referredByCustomer || patient.referredByCustomer || "";
+                        const referredByDoctor = matchingBooking?.referredByDoctor || patient.referredByDoctor || "";
+                        const createdAt = matchingBooking?.createdAt || matchingBooking?.bookedAt || patient.createdAt;
+                        const paidInfo = isDoctorUser ? getClinicOnlyPaidInfo(matchingBooking) : getBookingPaidInfo(matchingBooking);
+                        const amountBreakdown = getAmountBreakdown(matchingBooking);
+                        const catStatuses = getCategoryStatuses(matchingBooking);
+                        const isActive = getPatientActiveStatus(patient);
+                        const isToggling = togglingStatus === patient._id;
+                        const discountAmount = (Number(matchingBooking?.discount) || 0) + bookingItemDiscountTotal(matchingBooking);
+                        const catDiscounts = getCategoryDiscounts(matchingBooking);
+                        const bookingTypeInfo = getBookingType(matchingBooking);
+                        const BookingTypeIcon = bookingTypeInfo.icon;
+
+                        const clinicModeDisplay = matchingBooking ? getCategoryPaymentModeDisplay(matchingBooking, "clinic") : "";
+                        const labModeDisplay = matchingBooking ? getCategoryPaymentModeDisplay(matchingBooking, "lab") : "";
+                        const pharmacyModeDisplay = matchingBooking ? getCategoryPaymentModeDisplay(matchingBooking, "pharmacy") : "";
+
+                        const isRowOpen = !!expandedRows[patient._id];
+
+                        return (
+                          <React.Fragment key={patient._id}>
+                            <tr className={`cursor-pointer ${isRowOpen ? "[&>td]:!bg-[#e8e8e8] [&>td]:!border-b-0" : "hover:bg-blue-50/40"}`} onClick={() => toggleRowExpand(patient._id)}>
+                              <td className="pl-4 pr-2 py-1.5 text-center text-slate-500 text-[11px]">{indexOfFirstItem + idx + 1}</td>
+
+                              {/* ✅ PID */}
+                              <td className="px-3 py-1.5 text-center whitespace-nowrap">
+                                {matchingBooking?.customPID ? (
+                                  <span className="inline-block text-[11px] font-bold font-mono text-slate-700">
+                                    {matchingBooking.customPID}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-gray-400 italic">—</span>
+                                )}
+                              </td>
+
+                              {/* Reg. Time (date expand karne par dikhti hai) */}
+                              <td className="px-3 py-1.5 text-center whitespace-nowrap">
+                                <div className="text-[12px] font-semibold text-gray-600">{createdAt ? new Date(createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }) : "N/A"}</div>
+                              </td>
+
+                              {/* Customer (name + age/gender) */}
+                              <td className="px-3 py-1.5">
+                                <div className="font-semibold text-slate-800 text-[12px] truncate w-[130px]" title={`${patient.title || ""} ${patient.name || "N/A"}`.trim()}>
+                                  {patient.title || ""} {patient.name || "N/A"}
+                                </div>
+                              </td>
+
+                              {/* Age / Gender */}
+                              <td className="px-2 py-1.5 text-center whitespace-nowrap">
+                                <span className="text-[12px] text-gray-600 font-semibold">{patient.age ? `${patient.age}Y` : "N/A"}/{({ male: "M", female: "F", other: "O" })[String(patient.gender || "").trim().toLowerCase()] || "—"}</span>
+                              </td>
+
+                              {/* Phone + copy */}
+                              <td className="px-3 py-1.5 whitespace-nowrap">
+                                <div className="text-[12px] text-gray-600 font-semibold flex items-center gap-1.5">
+                                  <span>{patient.phone || "N/A"}</span>
+                                  {patient.phone && (
+                                    <button
+                                      onClick={(e) => { e.stopPropagation(); handleCopyPhone(patient.phone); }}
+                                      className="text-[9px] bg-gray-100 hover:bg-gray-200 text-gray-600 font-bold px-1.5 py-0.5 rounded border border-gray-300 transition-colors ml-1"
+                                      title="Copy Number"
+                                    >
+                                      <FiCopy className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+
+                              {/* Doctor (appt date + slot expand me) */}
+                              <td className="px-3 py-1.5" title={matchingBooking?.doctorName || ""}>
+                                <div className="text-[12px] font-semibold text-purple-800 truncate w-[140px]" title={matchingBooking?.doctorName || "N/A"}>{matchingBooking?.doctorName || "N/A"}</div>
+                              </td>
+
+                              {/* B Type / Status */}
+                              <td className="px-2 py-1.5 text-center" style={{ minWidth: "100px" }}>
+                                {matchingBooking ? (
+                                  <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+                                    <span className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border ${bookingTypeInfo.color}`}>
+                                      {({ "N-Walkin": "N-W", "R-Walkin": "R-W" })[bookingTypeInfo.label] || bookingTypeInfo.label}
+                                    </span>
+                                    <span className="text-[10px] font-bold text-slate-400">/</span>
+                                    {bookingStatus !== "No Booking" ? (
+                                      <span className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border ${statusColors.bg} ${statusColors.text} ${statusColors.border}`}>
+                                        {({ confirmed: "CONF", pending: "PEND", consulting: "CONSULT", completed: "COMP", cancelled: "CANC" })[String(bookingStatus).toLowerCase()] || bookingStatus}
+                                      </span>
+                                    ) : (<span className="text-[10px] text-gray-400 italic">No Booking</span>)}
+                                  </div>
+                                ) : (<span className="text-[10px] text-gray-400 italic">N/A</span>)}
+                              </td>
+
+                              {/* Total */}
+                              <td className="px-3 py-1.5 text-center whitespace-nowrap"><span className="text-[12px] font-bold text-slate-800">₹{Math.round(paidInfo.final)}</span></td>
+
+                              {/* DUE */}
+                              <td className="px-3 py-1.5 text-center whitespace-nowrap"><span className={`text-[12px] font-bold ${paidInfo.balance > 0 ? "text-red-600" : "text-gray-400"}`}>₹{Math.round(paidInfo.balance)}</span></td>
+
+                              {/* Paid */}
+                              <td className="px-3 py-1.5 text-center whitespace-nowrap"><span className="text-[12px] font-bold text-emerald-700">₹{Math.round(paidInfo.paid)}</span></td>
+
+                              {/* Referred By */}
+                              <td className="px-3 py-1.5" title={[referredByCustomer && `Customer: ${referredByCustomer}`, referredByDoctor && `Doctor: ${referredByDoctor}`].filter(Boolean).join(" | ")}>
+                                <div className="flex flex-col items-center text-center gap-1 min-w-[120px]">
+                                  {referredByCustomer ? (
+                                    <div onClick={(e) => { e.stopPropagation(); handleRoleBasedNavigate("/referral-management"); }} className="flex items-center gap-1 text-[10px] font-medium text-blue-700  cursor-pointer hover:bg-blue-100 transition-colors" title="Go to Referral Management">
+                                      <FaUserFriends className="text-[8px] flex-shrink-0" />
+                                      <span className="truncate max-w-[90px]">{referredByCustomer}</span>
+                                    </div>
+                                  ) : (referredByDoctor ? null : <span className="text-[9px] text-gray-400 italic">No Cus/Doc</span>)}
+                                  {(referredByDoctor && !referredByCustomer) ? (
+                                    <div onClick={(e) => { e.stopPropagation(); handleRoleBasedNavigate("/referral-management"); }} className="flex items-center gap-1 text-[10px] font-medium text-indigo-700  cursor-pointer hover:bg-indigo-100 transition-colors" title="Go to Referral Management">
+                                      <FaUserMdIcon className="text-[8px] flex-shrink-0" />
+                                      <span className="truncate max-w-[90px]">{referredByDoctor}</span>
+                                    </div>
+                                  ) : null}
+                                </div>
+                              </td>
+
+                              {/* ✅ QUICK — Vitals + Rx (Prescription) + Bill, ek hi column me */}
+                              <td className="px-2 py-1.5 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                <div className="inline-flex flex-row items-center justify-center gap-1">
+                                  {/* Vitals */}
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); if (matchingBooking) openVitalsModal(matchingBooking); }}
+                                    title={
+                                      matchingBooking
+                                        ? ([
+                                          matchingBooking.vitalsTemp && `Temp: ${matchingBooking.vitalsTemp}°F`,
+                                          matchingBooking.vitalsBp && `BP: ${matchingBooking.vitalsBp} mmHg`,
+                                          matchingBooking.vitalsPr && `Pulse: ${matchingBooking.vitalsPr} bpm`,
+                                          matchingBooking.vitalsWeight && `Weight: ${matchingBooking.vitalsWeight} Kg`,
+                                          matchingBooking.vitalsGlucose && `Glucose: ${matchingBooking.vitalsGlucose} mg/dl`,
+                                        ].filter(Boolean).join(' • ') || 'No vitals recorded — Click to add')
+                                        : 'View Vitals'
+                                    }
+                                    className="inline-flex flex-col items-center justify-center gap-0.5 w-9 h-9 rounded-lg bg-pink-50 hover:bg-pink-100 border border-pink-200 text-pink-700 transition-all"
+                                  >
+                                    <FaHeartbeat className="w-3.5 h-3.5" />
+                                    <div className="flex gap-0.5">
+                                      {[
+                                        matchingBooking?.vitalsTemp,
+                                        matchingBooking?.vitalsBp,
+                                        matchingBooking?.vitalsPr,
+                                        matchingBooking?.vitalsWeight,
+                                        matchingBooking?.vitalsGlucose,
+                                      ].map((v, i) => (
+                                        <span key={i} className={`w-1 h-1 rounded-full ${v ? 'bg-pink-600' : 'bg-gray-300'}`} />
+                                      ))}
+                                    </div>
+                                  </button>
+
+                                  {/* Rx — sirf Doctor Consultation booking me */}
+                                  {hasDoctorConsultation(matchingBooking || patient) && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => { e.stopPropagation(); if (matchingBooking) openPrescriptionModal(matchingBooking); }}
+                                      title="Prescription"
+                                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 transition-all"
+                                    >
+                                      <FaPrescription className="w-4 h-4" />
+                                    </button>
+                                  )}
+
+                                  {/* Upload Prescription (Rx column se yahan shift) */}
+                                  {hasDoctorConsultation(matchingBooking || patient) && (() => {
+                                    const prescUrl = getPrescriptionUrl(patient);
+                                    return prescUrl ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => openPrescriptionUploadModal(patient)} // ✅ patient pass karo
+                                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                                        title="View / Re-upload Prescription"
+                                      >
+                                        <FaCloudUploadAlt className="w-4 h-4" />
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => openPrescriptionUploadModal(patient)} // ✅ patient pass karo
+                                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 transition-colors"
+                                        title="Upload Prescription"
+                                      >
+                                        <FaCloudUploadAlt className="w-4 h-4" />
+                                      </button>
+                                    );
+                                  })()}
+
+                                  {/* Bill */}
+                                  {!isDoctorUser && (
+                                    <button
+                                      onClick={(e) => { e.stopPropagation(); if (matchingBooking) openBillingModal(matchingBooking); }}
+                                      disabled={invoiceLoading === matchingBooking?._id}
+                                      title={matchingBooking?.invoiceUrl ? "View Invoice" : "Generate Bill"}
+                                      className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-all disabled:opacity-50 ${matchingBooking?.invoiceUrl ? "bg-blue-100 text-blue-700 hover:bg-blue-200" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
+                                    >
+                                      {invoiceLoading === matchingBooking?._id ? (
+                                        <FiRefreshCw className="w-4 h-4 animate-spin" />
+                                      ) : (
+                                        <FaPrint className="w-3.5 h-3.5" />
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+
+
+                              {/* ✅ NEW — Added By */}
+                              <td className="px-3 py-1.5 text-center whitespace-nowrap" title={matchingBooking?.addedBy?.name || ""}>
+                                {matchingBooking?.addedBy ? (
+                                  <div className="flex flex-col items-center gap-0.5">
+                                    <span className="text-[11px] font-bold text-slate-700 truncate max-w-[100px]" title={matchingBooking.addedBy.name}>
+                                      {matchingBooking.addedBy.name || "N/A"}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-[10px] text-gray-400 italic">—</span>
+                                )}
+                              </td>
+
+                              {/* Actions */}
+
+                              {/* Actions */}
+                              <td className="px-3 py-1.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                <div className="relative inline-block action-dropdown">
+                                  <button onClick={(e) => toggleActionMenu(e, patient._id)} className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors" title="Actions">
+                                    <FiMoreVertical className="w-4 h-4" />
+                                  </button>
+                                  {openActionDropdown === patient._id && (
+                                    <div className="fixed z-[9999] bg-white rounded-xl shadow-2xl border border-gray-200 py-2 min-w-[170px] overflow-y-auto" style={{ top: actionMenuPos.top ?? "auto", bottom: actionMenuPos.bottom ?? "auto", right: actionMenuPos.right, maxHeight: actionMenuPos.maxHeight }} onClick={(e) => e.stopPropagation()}>
+                                      <div className="px-3 pb-2 mb-1 border-b border-gray-100">
+                                        <div className="text-[11px] font-bold text-slate-800 truncate">{patient.title || ""} {patient.name || "N/A"}</div>
+                                        <div className="text-[9px] text-gray-400">{patient.phone || ""}</div>
+                                      </div>
+                                      <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); handleRowClick(patient); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 transition-colors"><FiEye className="w-3.5 h-3.5" /> View</button>
+                                      <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); handleEdit(patient, matchingBooking); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 transition-colors"><FiEdit2 className="w-3.5 h-3.5" /> Edit</button>
+                                      {matchingBooking && (
+                                        <>
+                                          {hasDoctorConsultation(matchingBooking || patient) && <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); openPrescriptionModal(matchingBooking); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-teal-700 hover:bg-teal-50 transition-colors"><FaPrescription className="w-3.5 h-3.5" /> Prescription</button>}
+                                          <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); openVitalsModal(matchingBooking); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold text-pink-700 hover:bg-pink-50 transition-colors"><FaHeartbeat className="w-3.5 h-3.5" /> Vitals</button>
+                                          {!isDoctorUser && <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); openBillingModal(matchingBooking); }} disabled={invoiceLoading === matchingBooking._id} className={`w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold transition-colors disabled:opacity-50 ${matchingBooking?.invoiceUrl ? "text-blue-700 hover:bg-blue-50" : "text-emerald-700 hover:bg-emerald-50"}`}>
+                                            {invoiceLoading === matchingBooking._id ? (<FiRefreshCw className="w-3.5 h-3.5 animate-spin" />) : (<FaFileInvoiceDollar className="w-3.5 h-3.5" />)}
+                                            {matchingBooking?.invoiceUrl ? "View Invoice" : "Generate Bill"}
+                                          </button>}
+                                          {isAdmin && <div className="border-t border-gray-100 mt-1 pt-1">
+                                            <button onClick={(e) => { e.stopPropagation(); setOpenActionDropdown(null); handleToggleActiveStatus(patient); }} disabled={isToggling} className={`w-full flex items-center gap-2 px-3 py-2 text-[11px] font-semibold transition-colors disabled:opacity-50 ${isActive ? "text-emerald-700 hover:bg-emerald-50" : "text-gray-600 hover:bg-gray-50"}`}>
+                                              {isToggling ? (<FiRefreshCw className="w-3.5 h-3.5 animate-spin" />) : isActive ? (<FaToggleOn className="w-4 h-4 text-emerald-600" />) : (<FaToggleOff className="w-4 h-4 text-gray-500" />)}
+                                              {isActive ? "Mark Inactive" : "Mark Active"}
+                                            </button>
+                                          </div>}
+                                        </>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+
+                            {/* ✅ Expanded: left = dates/slot, center = Payment / Disc. / P Type / P Status (classic jaisa), right = Booked By / Referred By */}
+                            {isRowOpen && (() => {
+                              const xCats = isDoctorUser ? ["clinic"] : ["clinic", "lab", "pharmacy"];
+                              const META = {
+                                clinic: { Icon: FaClinicMedical, label: "Clinic", title: "Add / Edit Services", open: openClinicServicesModal, box: "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100", plus: "text-blue-600", tint: "border-blue-200 bg-blue-50", mode: clinicModeDisplay },
+                                lab: { Icon: FaFlask, label: "Lab", title: "Add / Edit Lab Items", open: openLabItemsModal, box: "border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100", plus: "text-purple-600", tint: "border-purple-200 bg-purple-50", mode: labModeDisplay },
+                                pharmacy: { Icon: FaPills, label: "Pharmacy", title: "Add / Edit Pharmacy Items", open: openPharmacyItemsModal, box: "border-green-200 bg-green-50 text-green-700 hover:bg-green-100", plus: "text-green-600", tint: "border-green-200 bg-green-50", mode: pharmacyModeDisplay },
+                              };
+                              const colHead = "text-center text-[12px] op-semi text-gray-600 mb-1";
+                              return (
+                                <tr>
+                                  {/* # + PID (khali) */}
+                                  <td colSpan={2} className="!bg-[#e8e8e8]"></td>
+
+                                  {/* Reg. Time ke neeche: Reg. Date */}
+                                  <td className="px-3 pt-0 pb-1.5 text-center whitespace-nowrap !bg-[#e8e8e8] align-middle">
+                                    <span className="op-semi text-slate-800 text-[12px]">{formatDateToDDMMYYYY(createdAt) || "N/A"}</span>
+                                  </td>
+
+                                  {/* Customer .. B Type: Appt. Date / Slot + Payment / Disc. / P Type / P Status */}
+                                  <td colSpan={5} className="px-3 pt-0 pb-1.5 !bg-[#e8e8e8]">
+                                    <div className="flex flex-wrap items-center justify-center gap-8">
+                                      <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
+                                        <span className="text-gray-500">Appt. Date</span><span className="op-semi text-slate-800">{formatDateToDDMMYYYY(appointmentDate) || "N/A"}</span>
+                                        <span className="text-gray-500">Slot</span><span className="op-semi text-blue-700 whitespace-nowrap">{slotTiming !== "-" ? String(slotTiming).split(/\s*[-–]\s*/)[0] : "N/A"}</span>
+                                      </div>
+                                      {/* CENTER — classic table jaisa Payment / Disc. / P Type / P Status */}
+                                      <div className="px-4 py-2 flex items-start justify-center gap-5">
+                                        <div>
+                                          <div className={colHead}>Bill Amount</div>
+                                          <div className="flex flex-col gap-1">
+                                            {xCats.map((cat) => {
+                                              const m = META[cat]; const I = m.Icon;
+                                              return (
+                                                <div key={cat} role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); if (matchingBooking) m.open(matchingBooking); }} className={`flex items-center justify-between gap-2 px-2 py-0.5 rounded border ${m.box} text-[10px] min-w-[125px] cursor-pointer transition-colors select-none`}>
+                                                  <span className="font-semibold whitespace-nowrap flex items-center gap-1"><I className="text-[9px]" /> {m.label}:</span>
+                                                  <span className="font-bold whitespace-nowrap flex items-center gap-1">
+                                                    ₹{Math.round(Number(amountBreakdown?.[cat]) || 0)}
+                                                    <button onClick={(e) => { e.stopPropagation(); if (matchingBooking) m.open(matchingBooking); }} className="p-0.5 rounded" title={m.title}>
+                                                      <FaPlus className={`w-2.5 h-2.5 ${m.plus}`} />
+                                                    </button>
+                                                  </span>
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+
+                                        <div>
+                                          <div className={colHead}>Disc.</div>
+                                          <div className="flex flex-col gap-1">
+                                            {xCats.map((cat) => {
+                                              const d = catDiscounts[cat];
+                                              return (
+                                                <div key={cat} className={`flex items-center justify-center gap-1 px-2 py-0.5 rounded border text-[10px] min-w-[78px] ${META[cat].tint}`}>
+                                                  {d && d.amt > 0 ? (
+                                                    <span className="font-bold text-red-600 whitespace-nowrap" title={d.label ? `Discount type: ${d.label}` : "Discount"}>
+                                                      ₹{fmtDiscAmt(d.amt)}{d.label ? <span className="ml-1 font-semibold text-red-500/80">({d.label})</span> : null}
+                                                    </span>
+                                                  ) : (<span className="text-[10px] text-gray-400">—</span>)}
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+
+                                        <div className="op-semi">
+                                          <div className={colHead}>Payment Type</div>
+                                          <div className="flex flex-col gap-1">
+                                            {xCats.map((cat) => (
+                                              <div key={cat} className={`flex items-center justify-center gap-1 px-2 py-0.5 rounded border text-[10px] min-w-[105px] ${META[cat].tint}`}>
+                                                {matchingBooking && META[cat].mode ? (
+                                                  <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase text-slate-700">{META[cat].mode}</span>
+                                                ) : (
+                                                  <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase text-gray-400">— N/A</span>
+                                                )}
+                                              </div>
+                                            ))}
+                                          </div>
+                                        </div>
+
+                                        <div className="op-semi">
+                                          <div className={colHead}>Payment Status</div>
+                                          <div className="flex flex-col gap-1">
+                                            {xCats.map((cat) => {
+                                              const catStatus = catStatuses[cat] || "Due";
+                                              const catColors = getPaymentStatusColors(catStatus);
+                                              const StatusIcon = catColors.icon;
+                                              return (
+                                                <div key={cat} className={`flex items-center justify-center gap-1 px-2 py-0.5 rounded border text-[10px] min-w-[78px] ${META[cat].tint}`}>
+                                                  {!matchingBooking || catStatus === "Empty" ? (
+                                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase text-gray-400 cursor-default">— N/A</span>
+                                                  ) : catStatus === "Paid" ? (
+                                                    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase text-emerald-700 cursor-default"><FaCheckCircle className="w-2.5 h-2.5 text-emerald-600" /> Paid</span>
+                                                  ) : (
+                                                    <span onClick={(e) => e.stopPropagation()} className={`inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold uppercase cursor-default ${catColors.text}`}><StatusIcon className={`w-2.5 h-2.5 ${catColors.iconColor}`} /> {catStatus}</span>
+                                                  )}
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                    </div>
+                                  </td>
+
+                                  {/* P Total / DUE / Paid (khali) */}
+                                  <td colSpan={3} className="!bg-[#e8e8e8]"></td>
+
+                                  {/* Referred By ke neeche: Customer / Doctor */}
+                                  <td className="px-3 pt-0 pb-1.5 text-center !bg-[#e8e8e8] align-middle">
+                                    <div className="flex flex-col items-center gap-0.5 text-[12px]">
+                                      <span title={referredByCustomer || ""}><span className="text-gray-500">Cus: </span><span className="op-semi text-blue-700">{referredByCustomer || "—"}</span></span>
+                                      <span title={referredByDoctor || ""}><span className="text-gray-500">Doc: </span><span className="op-semi text-indigo-700">{referredByDoctor || "—"}</span></span>
+                                    </div>
+                                  </td>
+
+                                  {/* Quick (khali) */}
+                                  <td className="!bg-[#e8e8e8]"></td>
+
+                                  {/* Booked By ke neeche: ID */}
+                                  <td className="px-3 pt-0 pb-1.5 text-center whitespace-nowrap !bg-[#e8e8e8] align-middle">
+                                    <span className="op-semi text-slate-800 text-[12px]">{matchingBooking?.addedBy?.empId || "—"}</span>
+                                  </td>
+
+                                  {/* Actions (khali) */}
+                                  <td className="!bg-[#e8e8e8]"></td>
+                                </tr>
+                              );
+                            })()}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+) : (
+<table className="emp-dash__table op-compact-table !w-full !mt-0 !border-spacing-y-0 [&_thead_th]:relative [&_thead_th]:before:content-[''] [&_thead_th]:before:absolute [&_thead_th]:before:left-0 [&_thead_th]:before:right-0 [&_thead_th]:before:-top-8 [&_thead_th]:before:h-8 [&_thead_th]:before:bg-[#f9fafb] [&_thead_th]:before:pointer-events-none [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-30 [&_thead]:!bg-[#f9fafb] [&_thead_tr]:!bg-[#f9fafb] [&_thead_th]:!bg-[#f9fafb] [&_thead_th]:![background-image:none] [&_thead_th]:!opacity-100 [&_thead]:shadow-[0_1px_0_0_rgb(229,231,235)] [&_tbody_td]:border-b [&_tbody_td]:border-slate-200">
                   <thead>
                     <tr>
                       <th style={{ width: "35px", textAlign: "center" }}>S.No</th>
@@ -19291,7 +19722,7 @@ export default function OpManagement() {
                                 <div className="font-semibold text-slate-800 text-[12px] whitespace-normal break-words leading-tight min-w-[140px]">
                                   {patient.title || ""} {patient.name || "N/A"}
                                 </div>
-                                <div className="text-[12px] text-gray-600 font-semibold">{patient.age ? `${patient.age}y` : "N/A"} · {({ male: "M", female: "F", other: "O" })[String(patient.gender || "").trim().toLowerCase()] || (patient.gender ? String(patient.gender).charAt(0).toUpperCase() : "N/A")}</div>
+                                <div className="text-[12px] text-gray-600 font-semibold">{patient.age ? `${patient.age}Y` : "N/A"}/{({ male: "M", female: "F", other: "O" })[String(patient.gender || "").trim().toLowerCase()] || (patient.gender ? String(patient.gender).charAt(0).toUpperCase() : "N/A")}</div>
                                 <div className="text-[12px] text-gray-600 font-semibold flex items-center gap-1.5">
                                   <span>{patient.phone || "N/A"}</span>
                                   {patient.phone && (
@@ -19644,6 +20075,7 @@ export default function OpManagement() {
                     })}
                   </tbody>
                 </table>
+)}
               </div>
 
               {/* MOBILE CARD VIEW */}

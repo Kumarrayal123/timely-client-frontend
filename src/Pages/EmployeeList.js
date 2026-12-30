@@ -3806,12 +3806,11 @@
 
 
 
-
 import axios from "axios";
 import { useEffect, useRef, useState } from "react";
 import { FaBuilding, FaUserTag, FaChevronDown, FaChevronUp, FaCamera, FaTimes, FaFilePdf, FaFileImage, FaDownload } from "react-icons/fa";
 import { FiCalendar, FiUsers, FiUserCheck, FiUserMinus, FiBriefcase, FiMapPin, FiFilter, FiDownload, FiPlus, FiTrash2, FiEye, FiSearch, FiX, FiEdit, FiUploadCloud } from "react-icons/fi";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import * as XLSX from "xlsx";
 import "./EmployeeList.css";
 import "./EmployeeDashboard.css";
@@ -3864,6 +3863,15 @@ const EmployeeList = () => {
   });
   
   const navigate = useNavigate();
+  const routeLocation = useLocation();
+
+  // ✅ Employee limit / upgrade states
+  const [planMeta, setPlanMeta] = useState(null); // { limit, planName, orderId }
+  const [showLimitModal, setShowLimitModal] = useState(false);
+  const [limitIncrement, setLimitIncrement] = useState("5");
+  const [paying, setPaying] = useState(false);
+  const [pricingOrderId, setPricingOrderId] = useState("");
+  const [limitModalError, setLimitModalError] = useState("");
 
   const API_BASE_URL = "http://localhost:6098/api";
   const FILE_BASE_URL = "http://localhost:6098";
@@ -3930,7 +3938,34 @@ useEffect(() => {
 
   fetchEmployees();
   fetchLocations();
+  fetchPlanMeta(clientId);
 }, [clientId]);
+
+// ✅ Plan order id ready hote hi pricingOrderId set karo
+useEffect(() => {
+  if (planMeta?.orderId) setPricingOrderId((prev) => prev || planMeta.orderId);
+}, [planMeta]);
+
+// ✅ Add Employee page ke "Upgrade Employee" button se aane par popup seedha open karo
+useEffect(() => {
+  if (routeLocation.state?.openUpgrade) {
+    setLimitModalError("");
+    setLimitIncrement("5");
+    setShowLimitModal(true);
+    navigate("/employeelist", { replace: true, state: null });
+  }
+}, []);
+
+// ✅ Razorpay script loader
+useEffect(() => {
+  if (!document.getElementById("razorpay-checkout-script")) {
+    const script = document.createElement("script");
+    script.id = "razorpay-checkout-script";
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    document.body.appendChild(script);
+  }
+}, []);
 
 
 
@@ -4031,6 +4066,91 @@ useEffect(() => {
     setPagination(prev => ({ ...prev, currentPage: 1 }));
     
     if (showMobileFilters) setShowMobileFilters(false);
+  };
+
+  // ✅ Plan se employee limit nikalo
+
+  // ✅ Plan se employee limit nikalo ("HRMS management (up to 5 employees)" jaisa label ya direct field)
+  const parseEmployeeLimit = (d) => {
+    if (!d) return null;
+    const ap = d.activePlan || {};
+    const direct = [ap.employeeLimit, d.employeeLimit, ap.maxEmployees, d.maxEmployees, ap.plan?.employeeLimit]
+      .map((v) => Number(v)).find((v) => Number.isFinite(v) && v > 0);
+    if (direct) return direct;
+    for (const p of ap.products || []) {
+      const m = String(p?.label || "").match(/up\s*to\s*(\d+)\s*employees?/i);
+      if (m) return Number(m[1]);
+    }
+    return null;
+  };
+
+  const fetchPlanMeta = async (cid) => {
+    if (!cid) return;
+    try {
+      const planRes = await axios.get(`${API_BASE_URL}/clients/myplan/${cid}`, { params: { clientId: cid } });
+      const d = planRes.data?.data;
+      if (d) setPlanMeta({ limit: parseEmployeeLimit(d), planName: d.activePlan?.planName || "", orderId: d.activePlan?.orderId || "" });
+    } catch (e) { console.warn("plan fetch failed", e?.message); }
+  };
+
+  const planInfo = (planMeta && planMeta.limit)
+    ? { limit: planMeta.limit, used: employees.length, left: planMeta.limit - employees.length, planName: planMeta.planName }
+    : null;
+
+  // ✅ Typed employee count → amount (₹500 per employee)
+  const PRICE_PER_EMPLOYEE = 500;
+  const incrementCount = parseInt(limitIncrement, 10);
+  const incrementValid = Number.isInteger(incrementCount) && incrementCount >= 1 && incrementCount <= 1000;
+
+  const openUpgradeModal = () => {
+    setPricingOrderId((prev) => prev || planMeta?.orderId || "");
+    setLimitModalError("");
+    setLimitIncrement("5");
+    setShowLimitModal(true);
+  };
+
+  const handlePayAndUpdateLimit = async () => {
+    if (!incrementValid) { setLimitModalError("Please enter a valid number of employees (minimum 1)."); return; }
+    if (!pricingOrderId) { setLimitModalError("Pricing order ID missing. Please contact support."); return; }
+    if (!window.Razorpay) { setLimitModalError("Payment gateway not loaded. Please refresh the page."); return; }
+    setPaying(true);
+    setLimitModalError("");
+    try {
+      const res = await axios.post(`${API_BASE_URL}/pricing/create-razorpay-order`, { pricingOrderId, increment: incrementCount });
+      if (!res.data.success) throw new Error(res.data.message || "Order creation failed");
+      const { order, key_id, amount, pricingOrderId: pId, increment } = res.data;
+      const options = {
+        key: key_id, amount, currency: "INR", name: "Timely Health",
+        description: `Increase employee limit by ${increment}`,
+        order_id: order.id,
+        theme: { color: "#175cd3" },
+        handler: async (response) => {
+          try {
+            const upd = await axios.post(`${API_BASE_URL}/pricing/increase-employee-limit`, {
+              pricingOrderId: pId, increment,
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            if (upd.data.success) {
+              setShowLimitModal(false);
+              if (Number(upd.data.employeeLimit) > 0) setPlanMeta((p) => ({ ...(p || {}), limit: Number(upd.data.employeeLimit) }));
+              fetchPlanMeta(clientId);
+              alert(`✅ Employee limit increased to ${upd.data.employeeLimit}!`);
+            } else {
+              setLimitModalError(upd.data.message || "Update failed");
+            }
+          } catch (e) {
+            setLimitModalError(e.response?.data?.message || e.message || "Update failed");
+          } finally { setPaying(false); }
+        },
+        modal: { ondismiss: () => setPaying(false) },
+      };
+      new window.Razorpay(options).open();
+    } catch (err) {
+      setLimitModalError(err.response?.data?.message || err.message || "Failed to initiate payment");
+      setPaying(false);
+    }
   };
 
   const handleView = (employee) => setSelectedEmployee(employee);
@@ -4721,6 +4841,26 @@ useEffect(() => {
             </div>
           )}
         </div>
+
+
+          {/* ✅ EMPLOYEE PLAN LIMIT BANNER */}
+          {planInfo && (
+            <div className={`mb-4 flex items-center justify-between gap-3 flex-wrap px-4 py-3 rounded-xl border ${planInfo.left <= 0 ? "bg-rose-50 border-rose-200" : "bg-indigo-50 border-indigo-200"}`}>
+              <div className="flex items-center gap-3 flex-wrap">
+                <div className="flex items-center gap-4 flex-wrap text-sm">
+                  <span className="font-bold text-slate-800">👥 Employees: <span className="text-indigo-700">{planInfo.used}</span> / {planInfo.limit}</span>
+                  <span className={`font-bold ${planInfo.left <= 0 ? "text-rose-600" : "text-emerald-600"}`}>
+                    {planInfo.left <= 0 ? "Employee limit is full" : `You can add ${planInfo.left} more employee${planInfo.left === 1 ? "" : "s"}`}
+                  </span>
+                  {planInfo.planName && <span className="text-xs text-slate-500">Plan: {planInfo.planName}</span>}
+                </div>
+                <div className="flex-1 min-w-[120px] max-w-xs h-2 bg-white rounded-full overflow-hidden border border-slate-200">
+                  <div className={`h-full ${planInfo.left <= 0 ? "bg-rose-500" : "bg-indigo-500"}`} style={{ width: `${Math.min(100, Math.round((planInfo.used / Math.max(1, planInfo.limit)) * 100))}%` }} />
+                </div>
+              </div>
+              <button type="button" onClick={openUpgradeModal} className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded-full hover:bg-indigo-700 shadow-sm whitespace-nowrap">⬆ Upgrade Employee</button>
+            </div>
+          )}
 
         {/* KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 md:gap-4 mb-6">
@@ -5425,6 +5565,39 @@ useEffect(() => {
                 >
                   {bulkImageLoading ? 'Processing...' : bulkImageAction === 'enable' ? 'Enable All' : 'Disable All'}
                 </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ✅ UPGRADE EMPLOYEE LIMIT MODAL */}
+        {showLimitModal && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-sm">
+            <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
+              <div className="p-5 border-b border-gray-200 bg-gradient-to-r from-indigo-50 to-blue-50 flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-bold text-gray-900">Upgrade Employee Limit</h3>
+                  {planInfo && <p className="text-xs text-gray-500 mt-0.5">Current limit: {planInfo.limit} · Used: {planInfo.used} · Left: {Math.max(0, planInfo.left)}</p>}
+                </div>
+                <button onClick={() => !paying && setShowLimitModal(false)} disabled={paying} className="p-1.5 text-gray-400 hover:bg-gray-100 rounded-full text-xl leading-none disabled:opacity-50">&times;</button>
+              </div>
+              <div className="p-5 space-y-4">
+                <div>
+                  <label className="block mb-1.5 text-xs font-bold text-gray-600">How many employees do you want to add?</label>
+                  <input type="number" min="1" step="1" value={limitIncrement} onChange={(e) => setLimitIncrement(e.target.value)} disabled={paying} placeholder="e.g. 3" className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-xl bg-white" />
+                  <p className="mt-2 text-[11px] text-gray-500">💡 ₹{PRICE_PER_EMPLOYEE} per employee · Payments are secured by Razorpay</p>
+                </div>
+                <div className="bg-indigo-50 rounded-xl p-3 flex items-center justify-between border border-indigo-100">
+                  <span className="text-sm font-semibold text-gray-700">Total Amount</span>
+                  <span className="text-2xl font-bold text-indigo-700">₹{incrementValid ? incrementCount * PRICE_PER_EMPLOYEE : 0}</span>
+                </div>
+                {limitModalError && <p className="text-sm text-rose-600 font-semibold">{limitModalError}</p>}
+                <div className="flex gap-3 pt-2">
+                  <button type="button" onClick={() => setShowLimitModal(false)} disabled={paying} className="flex-1 px-4 py-2.5 rounded-full font-bold text-sm text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 disabled:opacity-50">Cancel</button>
+                  <button type="button" onClick={handlePayAndUpdateLimit} disabled={paying || !pricingOrderId || !incrementValid} className="flex-1 px-4 py-2.5 rounded-full font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                    {paying ? "Processing..." : "Update & Pay"}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

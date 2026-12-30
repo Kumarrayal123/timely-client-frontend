@@ -32,7 +32,7 @@
 //       try {
 //         setLoading(true);
 //         const res = await axios.get(
-//           `http://62.72.29.27:6098/api/employees/mylocation/${employeeId}`
+//           `http://213.210.36.199:6098/api/employees/mylocation/${employeeId}`
 //         );
 
 //         if (res.data && res.data.success && res.data.data) {

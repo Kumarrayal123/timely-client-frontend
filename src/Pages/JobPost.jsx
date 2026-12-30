@@ -1115,7 +1115,7 @@ function JobPost() {
 
   const fetchDepartments = async () => {
     try {
-      const res = await axios.get("http://62.72.29.27:6098/api/employees/get-employees");
+      const res = await axios.get("http://213.210.36.199:6098/api/employees/get-employees");
       if (Array.isArray(res.data)) {
         const uniqueDepartments = [...new Set(res.data.map(emp => emp.department).filter(Boolean))];
         setDepartments(uniqueDepartments.sort());

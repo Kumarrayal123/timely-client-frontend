@@ -4,7 +4,7 @@ import { ArrowLeft, Loader2, MapPin, Phone, Clock, Check } from 'lucide-react';
 import Header from './Header';
 import BookingModal from '../Components/BookingModal';
 
-const SLOTS_API = 'http://62.72.29.27:6098/api/appointment-slots/doctorslots';
+const SLOTS_API = 'http://213.210.36.199:6098/api/appointment-slots/doctorslots';
 const CONTENT_API = 'https://api.svvclinic.com/api/content';
 
 const FALLBACK_IMAGE =

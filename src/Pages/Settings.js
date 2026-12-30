@@ -24,6 +24,9 @@ import {
   FiPlus,
   FiEye,
   FiX,
+  FiLock,
+  FiExternalLink,
+  FiSave,
 } from "react-icons/fi";
 
 const formatDateTime = (d) => {
@@ -71,10 +74,10 @@ const downloadHtmlFile = (html, name) => {
 
 /* ---------- CUSTOM DOC API (prescription / bill PDF save) ---------- */
 
-// Backend base: http://62.72.29.27:6098/api/customdoc  (api util ka baseURL = .../api)
+// Backend base: http://213.210.36.199:6098/api/customdoc  (api util ka baseURL = .../api)
 const CUSTOMDOC_BASE = "/customdoc";
 const API_ORIGIN = String(
-  (api && api.defaults && api.defaults.baseURL) || "http://62.72.29.27:6098/api"
+  (api && api.defaults && api.defaults.baseURL) || "http://213.210.36.199:6098/api"
 ).replace(/\/api\/?$/, "");
 
 // DB me saved pdfPath (/uploads/...) ko full URL banao
@@ -152,7 +155,7 @@ const htmlToPdfBlob = async (html, pageSelector, pageHmm) => {
       Math.max(doc.documentElement.scrollHeight, 300 * MM_TO_PX) + "px";
 
     const pages = Array.from(doc.querySelectorAll(pageSelector));
-   if (!pages.length) throw new Error("No page found for PDF.");
+    if (!pages.length) throw new Error("No page found for PDF.");
 
     const orientation = pageHmm > 210 ? "portrait" : "landscape";
     const pdf = new jsPDF({
@@ -177,13 +180,13 @@ const htmlToPdfBlob = async (html, pageSelector, pageHmm) => {
 };
 
 function OpSettings() {
- const clientId = (() => {
-  const ls = localStorage.getItem("clientId");
-  if (ls && ls !== "null" && ls !== "undefined" && ls.trim()) return ls.trim();
-  const qp = new URLSearchParams(window.location.search).get("clientId");
-  if (qp && qp.trim()) return qp.trim();
-  return "";
-})();
+  const clientId = (() => {
+    const ls = localStorage.getItem("clientId");
+    if (ls && ls !== "null" && ls !== "undefined" && ls.trim()) return ls.trim();
+    const qp = new URLSearchParams(window.location.search).get("clientId");
+    if (qp && qp.trim()) return qp.trim();
+    return "";
+  })();
 
   const [activeSection, setActiveSection] = useState("profile");
 
@@ -230,8 +233,7 @@ function OpSettings() {
   return (
     <div className="min-h-screen bg-slate-50 p-2 sm:p-4 lg:p-6">
       <div className="w-full space-y-4">
-        <div>
-        </div>
+        <div></div>
 
         <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto">
           <SectionTab
@@ -255,131 +257,138 @@ function OpSettings() {
         </div>
 
         {activeSection === "profile" && (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-            <div className="flex items-center justify-between gap-2 flex-wrap mb-4">
-              <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
-                <h2 className="text-base font-bold text-slate-800">My Profile</h2>
+          <>
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+              <div className="flex items-center justify-between gap-2 flex-wrap mb-4">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
+                  <h2 className="text-base font-bold text-slate-800">My Profile</h2>
+                </div>
               </div>
+
+              {profileLoading && !profile ? (
+                <div className="py-12 flex flex-col items-center gap-3">
+                  <div className="h-9 w-9 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
+                  <p className="text-sm text-slate-500">Loading profile…</p>
+                </div>
+              ) : profileError ? (
+                <div className="py-10 text-center">
+                  <FiXCircle className="w-9 h-9 text-red-400 mx-auto mb-2" />
+                  <p className="text-sm font-semibold text-slate-700 mb-1">
+                    Unable to load profile
+                  </p>
+                  <p className="text-xs text-slate-500 mb-4">{profileError}</p>
+                  <button
+                    onClick={fetchProfile}
+                    className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : profile ? (
+                <div className="space-y-5">
+                  <div className="flex items-center gap-4 flex-wrap">
+                    <div className="h-16 w-16 rounded-full bg-indigo-600 text-white flex items-center justify-center text-2xl font-extrabold">
+                      {(profile.name || "C").charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-lg font-bold text-slate-800">
+                        {profile.name || "—"}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        Client ID:{" "}
+                        <span className="font-semibold text-slate-700">
+                          {profile.clientId || "—"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                        <span
+                          className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full ${
+                            String(profile.status).toLowerCase() === "approved"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-amber-100 text-amber-700"
+                          }`}
+                        >
+                          {profile.status || "—"}
+                        </span>
+                        <span
+                          className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full ${
+                            profile.isOnboarded
+                              ? "bg-blue-100 text-blue-700"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {profile.isOnboarded ? "Onboarded" : "Not Onboarded"}
+                        </span>
+                        <span
+                          className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full ${
+                            String(profile.paymentStatus).toLowerCase() === "paid"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-amber-100 text-amber-700"
+                          }`}
+                        >
+                          Payment: {profile.paymentStatus || "—"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
+                    <ProfileRow
+                      icon={<FiUser className="w-4 h-4" />}
+                      label="Name"
+                      value={profile.name}
+                    />
+                    <ProfileRow
+                      icon={<FiMail className="w-4 h-4" />}
+                      label="Email"
+                      value={profile.email}
+                    />
+                    <ProfileRow
+                      icon={<FiPhone className="w-4 h-4" />}
+                      label="Mobile"
+                      value={profile.mobile}
+                    />
+                    <ProfileRow
+                      icon={<FiMapPin className="w-4 h-4" />}
+                      label="Company / Clinic"
+                      value={profile.companyName}
+                    />
+                    <ProfileRow
+                      icon={<FiMapPin className="w-4 h-4" />}
+                      label="City"
+                      value={profile.city}
+                    />
+                    <ProfileRow
+                      icon={<FiCheckCircle className="w-4 h-4" />}
+                      label="Status"
+                      value={profile.status}
+                    />
+                    <ProfileRow
+                      icon={<FiCreditCard className="w-4 h-4" />}
+                      label="Payment Status"
+                      value={profile.paymentStatus}
+                    />
+                    <ProfileRow
+                      icon={<FiClock className="w-4 h-4" />}
+                      label="Joined"
+                      value={formatDateTime(profile.createdAt)}
+                    />
+                    <ProfileRow
+                      icon={<FiClock className="w-4 h-4" />}
+                      label="Last Login"
+                      value={formatDateTime(profile.lastLogin)}
+                    />
+                  </div>
+                </div>
+              ) : null}
             </div>
 
-            {profileLoading && !profile ? (
-              <div className="py-12 flex flex-col items-center gap-3">
-                <div className="h-9 w-9 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
-                <p className="text-sm text-slate-500">Loading profile…</p>
-              </div>
-            ) : profileError ? (
-              <div className="py-10 text-center">
-                <FiXCircle className="w-9 h-9 text-red-400 mx-auto mb-2" />
-                <p className="text-sm font-semibold text-slate-700 mb-1">
-                  Unable to load profile
-                </p>
-                <p className="text-xs text-slate-500 mb-4">{profileError}</p>
-                <button
-                  onClick={fetchProfile}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg"
-                >
-                  Retry
-                </button>
-              </div>
-            ) : profile ? (
-              <div className="space-y-5">
-                <div className="flex items-center gap-4 flex-wrap">
-                  <div className="h-16 w-16 rounded-full bg-indigo-600 text-white flex items-center justify-center text-2xl font-extrabold">
-                    {(profile.name || "C").charAt(0).toUpperCase()}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-lg font-bold text-slate-800">
-                      {profile.name || "—"}
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      Client ID:{" "}
-                      <span className="font-semibold text-slate-700">
-                        {profile.clientId || "—"}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                      <span
-                        className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full ${
-                          String(profile.status).toLowerCase() === "approved"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-amber-100 text-amber-700"
-                        }`}
-                      >
-                        {profile.status || "—"}
-                      </span>
-                      <span
-                        className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full ${
-                          profile.isOnboarded
-                            ? "bg-blue-100 text-blue-700"
-                            : "bg-slate-100 text-slate-600"
-                        }`}
-                      >
-                        {profile.isOnboarded ? "Onboarded" : "Not Onboarded"}
-                      </span>
-                      <span
-                        className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full ${
-                          String(profile.paymentStatus).toLowerCase() === "paid"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-amber-100 text-amber-700"
-                        }`}
-                      >
-                        Payment: {profile.paymentStatus || "—"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
-                  <ProfileRow
-                    icon={<FiUser className="w-4 h-4" />}
-                    label="Name"
-                    value={profile.name}
-                  />
-                  <ProfileRow
-                    icon={<FiMail className="w-4 h-4" />}
-                    label="Email"
-                    value={profile.email}
-                  />
-                  <ProfileRow
-                    icon={<FiPhone className="w-4 h-4" />}
-                    label="Mobile"
-                    value={profile.mobile}
-                  />
-                  <ProfileRow
-                    icon={<FiMapPin className="w-4 h-4" />}
-                    label="Company / Clinic"
-                    value={profile.companyName}
-                  />
-                  <ProfileRow
-                    icon={<FiMapPin className="w-4 h-4" />}
-                    label="City"
-                    value={profile.city}
-                  />
-                  <ProfileRow
-                    icon={<FiCheckCircle className="w-4 h-4" />}
-                    label="Status"
-                    value={profile.status}
-                  />
-                  <ProfileRow
-                    icon={<FiCreditCard className="w-4 h-4" />}
-                    label="Payment Status"
-                    value={profile.paymentStatus}
-                  />
-                  <ProfileRow
-                    icon={<FiClock className="w-4 h-4" />}
-                    label="Joined"
-                    value={formatDateTime(profile.createdAt)}
-                  />
-                  <ProfileRow
-                    icon={<FiClock className="w-4 h-4" />}
-                    label="Last Login"
-                    value={formatDateTime(profile.lastLogin)}
-                  />
-                </div>
-              </div>
-            ) : null}
-          </div>
+            {/* ============================================= */}
+            {/* PAYMENT GATEWAY SECTION (Razorpay) */}
+            {/* ============================================= */}
+            <PaymentGatewaySection clientId={clientId} />
+          </>
         )}
 
         {activeSection === "prescription" && (
@@ -387,6 +396,433 @@ function OpSettings() {
         )}
 
         {activeSection === "bill" && <BillSettingsPanel clientId={clientId} />}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- SECTION TAB ---------- */
+
+function SectionTab({ active, onClick, icon, label }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-all whitespace-nowrap ${
+        active
+          ? "border-indigo-600 text-indigo-600"
+          : "border-transparent text-slate-500 hover:text-slate-700"
+      }`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+/* ---------- PROFILE ROW ---------- */
+
+function ProfileRow({ icon, label, value }) {
+  return (
+    <div className="flex items-start gap-3 p-3 rounded-xl bg-slate-50/60 border border-slate-100">
+      <div className="mt-0.5 text-slate-400">{icon}</div>
+      <div className="min-w-0">
+        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          {label}
+        </div>
+        <div className="text-sm font-semibold text-slate-800 break-words">
+          {value || "—"}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   PAYMENT GATEWAY SECTION (Razorpay)
+   ============================================================ */
+
+function PaymentGatewaySection({ clientId }) {
+  const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [hasGateway, setHasGateway] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showKeySecret, setShowKeySecret] = useState(false);
+  const [showView, setShowView] = useState(false);
+  const [viewShowPassword, setViewShowPassword] = useState(false);
+  const [viewShowSecret, setViewShowSecret] = useState(false);
+
+  const [form, setForm] = useState({
+    email: "",
+    password: "",
+    keyId: "",
+    keySecret: "",
+  });
+
+  // Load existing gateway details (if any)
+  useEffect(() => {
+    if (!clientId) return;
+    let cancelled = false;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const res = await api.get(
+          `/clients/payment-gateway/${encodeURIComponent(clientId)}`,
+          { headers: { "x-client-id": clientId } }
+        );
+        const body = res.data || {};
+        if (!cancelled && body.success && body.data) {
+          setHasGateway(true);
+          setForm({
+            email: body.data.email || "",
+            password: body.data.password || "",
+            keyId: body.data.keyId || "",
+            keySecret: body.data.keySecret || "",
+          });
+        }
+      } catch {
+        // No gateway saved yet — ignore
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId]);
+
+  const handleChange = (key, value) => {
+    setForm((p) => ({ ...p, [key]: value }));
+    setMessage("");
+    setError("");
+  };
+
+  const handleSave = async () => {
+    if (!clientId) {
+      setError("Client ID missing — please log in again.");
+      return;
+    }
+    if (!form.email.trim() || !form.keyId.trim() || !form.keySecret.trim()) {
+      setError("Please fill in Email, Key ID and Key Secret.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await api.post(
+        `/clients/payment-gateway`,
+        {
+          clientId,
+          gateway: "razorpay",
+          email: form.email.trim(),
+          password: form.password,
+          keyId: form.keyId.trim(),
+          keySecret: form.keySecret.trim(),
+        },
+        { headers: { "x-client-id": clientId } }
+      );
+      setHasGateway(true);
+      setMessage("Razorpay details saved successfully.");
+      setShowForm(false);
+      setShowView(false);
+    } catch (err) {
+      console.error("Save gateway error:", err);
+      setError(
+        err.response?.data?.message || err.message || "Failed to save details."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+          <h2 className="text-base font-bold text-slate-800">
+            Payment Gateway
+          </h2>
+        </div>
+        {hasGateway && !showForm && (
+          <span className="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-700">
+            Connected
+          </span>
+        )}
+      </div>
+
+      {!hasGateway && !showForm ? (
+        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-5 text-center space-y-3">
+          <FiCreditCard className="w-10 h-10 text-indigo-500 mx-auto" />
+          <div>
+            <div className="text-sm font-bold text-slate-800">
+              Do you have a Razorpay account?
+            </div>
+            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+              To accept online payments, connect your Razorpay account by
+              entering your account details below. If you do not have an account
+              yet, you can create one for free in a few minutes.
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-3 flex-wrap pt-2">
+            <button
+              onClick={() => setShowForm(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg"
+            >
+              <FiLock className="w-3.5 h-3.5" />
+              I have a Razorpay account
+            </button>
+            <a
+              href="https://dashboard.razorpay.com/signup"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+            >
+              <FiExternalLink className="w-3.5 h-3.5" />
+              Create Razorpay Account
+            </a>
+          </div>
+          <p className="text-[11px] text-slate-400 pt-1">
+            No account yet? Click "Create Razorpay Account" to sign up on the
+            official Razorpay website.
+          </p>
+        </div>
+      ) : null}
+
+      {showForm && (
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 space-y-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="text-xs font-bold uppercase text-slate-500">
+              Razorpay Account Details
+            </div>
+            <button
+              onClick={() => {
+                setShowForm(false);
+                setError("");
+                setMessage("");
+              }}
+              className="text-xs font-semibold text-slate-500 hover:text-slate-700"
+            >
+              ← Cancel
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                Razorpay Email *
+              </label>
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => handleChange("email", e.target.value)}
+                placeholder="you@example.com"
+                className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                Razorpay Password
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={form.password}
+                  onChange={(e) => handleChange("password", e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3 py-2.5 pr-10 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((p) => !p)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  {showPassword ? (
+                    <FiEye className="w-4 h-4" />
+                  ) : (
+                    <FiLock className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                Key ID *
+              </label>
+              <input
+                type="text"
+                value={form.keyId}
+                onChange={(e) => handleChange("keyId", e.target.value)}
+                placeholder="rzp_live_xxxxxxxxxx"
+                className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                Key Secret *
+              </label>
+              <div className="relative">
+                <input
+                  type={showKeySecret ? "text" : "password"}
+                  value={form.keySecret}
+                  onChange={(e) => handleChange("keySecret", e.target.value)}
+                  placeholder="xxxxxxxxxxxxxxxxxxxxxxxx"
+                  className="w-full px-3 py-2.5 pr-10 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKeySecret((p) => !p)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  {showKeySecret ? (
+                    <FiEye className="w-4 h-4" />
+                  ) : (
+                    <FiLock className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-slate-500">
+            You can find your Key ID and Key Secret inside your Razorpay
+            dashboard under{" "}
+            <span className="font-semibold text-slate-700">
+              Settings → API Keys
+            </span>
+            .
+          </p>
+
+          {error && (
+            <div className="flex items-center gap-2 text-xs font-semibold text-red-600">
+              <FiXCircle className="w-4 h-4" />
+              {error}
+            </div>
+          )}
+          {message && (
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-600">
+              <FiCheckCircle className="w-4 h-4" />
+              {message}
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg disabled:opacity-50"
+            >
+              {saving ? (
+                <>
+                  <FiRefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  Saving…
+                </>
+              ) : (
+                <>
+                  <FiSave className="w-3.5 h-3.5" />
+                  Save Details
+                </>
+              )}
+            </button>
+            <a
+              href="https://dashboard.razorpay.com/signup"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+            >
+              <FiExternalLink className="w-3.5 h-3.5" />
+              Create Razorpay Account
+            </a>
+          </div>
+        </div>
+      )}
+
+      {hasGateway && !showForm && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="text-xs text-slate-600">
+              Razorpay account is connected. You can update the details anytime.
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowView((p) => !p)}
+                title="View"
+                aria-label="View"
+                className={`p-2 rounded-lg border transition-colors ${
+                  showView
+                    ? "text-white bg-indigo-600 border-indigo-600"
+                    : "text-indigo-700 bg-indigo-50 border-indigo-200 hover:bg-indigo-100"
+                }`}
+              >
+                <FiEye className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowView(false);
+                  setShowForm(true);
+                }}
+                title="Edit"
+                aria-label="Edit"
+                className="p-2 rounded-lg text-amber-600 bg-amber-50 border border-amber-200 hover:bg-amber-100"
+              >
+                <FiEdit3 className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {showView && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-200">
+              <ViewDetail label="Razorpay Email" value={form.email} />
+              <ViewDetail label="Key ID" value={form.keyId} />
+              <ViewDetail
+                label="Razorpay Password"
+                value={form.password}
+                secret
+                revealed={viewShowPassword}
+                onToggle={() => setViewShowPassword((p) => !p)}
+              />
+              <ViewDetail
+                label="Key Secret"
+                value={form.keySecret}
+                secret
+                revealed={viewShowSecret}
+                onToggle={() => setViewShowSecret((p) => !p)}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ViewDetail({ label, value, secret, revealed, onToggle }) {
+  const shown = !secret || revealed ? value || "—" : value ? "••••••••••" : "—";
+  return (
+    <div className="p-3 rounded-xl bg-white border border-slate-200">
+      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        {label}
+      </div>
+      <div className="flex items-center justify-between gap-2 mt-0.5">
+        <div className="text-sm font-semibold text-slate-800 break-all">{shown}</div>
+        {secret && value ? (
+          <button
+            type="button"
+            onClick={onToggle}
+            className="text-slate-400 hover:text-slate-600 flex-shrink-0"
+          >
+            {revealed ? <FiLock className="w-4 h-4" /> : <FiEye className="w-4 h-4" />}
+          </button>
+        ) : null}
       </div>
     </div>
   );
@@ -483,13 +919,13 @@ function PrescriptionSettingsPanel({ clientId }) {
           <OptionCard
             icon={<FiUploadCloud className="w-6 h-6" />}
             title="Upload Real Prescription PDF"
-            desc="Apni existing prescription PDF upload karo aur use save rakho."
+            desc="Upload your existing prescription PDF and keep it saved."
             onClick={() => setMode("upload")}
           />
           <OptionCard
             icon={<FiEdit3 className="w-6 h-6" />}
             title="Design Prescription PDF"
-            desc="Clinic details, logo, doctors, address fill karo aur prescription generate karo."
+            desc="Fill clinic details, logo, doctors and address, then generate the prescription."
             onClick={() => setMode("design")}
           />
         </div>
@@ -861,15 +1297,15 @@ const hydratePresClinic = (item) => {
   const base = {
     clinicName: item?.clinicName || "",
     clinicSubName: "",
-    logoUrl: billLogoDefault,
+    logoUrl: "", // ✅ default logo removed — only uploaded logo shows
     logoText: "",
     address: "",
     contact: "",
     signText: "Dr. Sign & Stamp",
   };
   const merged = { ...base, ...(c || {}) };
-  merged.logoUrl =
-    c && "logoUrl" in c ? unslimImage(c.logoUrl, billLogoDefault) : billLogoDefault;
+  // agar saved config me logoUrl hai to use karo, warna khali
+  merged.logoUrl = c && "logoUrl" in c ? unslimImage(c.logoUrl, "") : "";
   merged.colors = { ...PRES_COLOR_DEFAULTS, ...((c && c.colors) || {}) };
   return merged;
 };
@@ -1011,38 +1447,38 @@ function DesignPrescriptionPanel({
         JSON.stringify({
           clinic: {
             ...clinic,
-            logoUrl: slimImage(clinic.logoUrl, billLogoDefault),
+            logoUrl: slimImage(clinic.logoUrl, ""),
           },
           doctors,
         })
       );
 
-let res;
-if (editingId) {
-  const r = await fetch(
-    `http://62.72.29.27:6098/api/customdoc/update-prescriptions/${editingId}`,
-    {
-      method: "PUT",
-      headers: { "x-client-id": clientId },
-      body: fd,
-    }
-  );
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.message || "Update failed");
-  res = { data };
-} else {
-  const r = await fetch(
-    `http://62.72.29.27:6098/api/customdoc/custom-prescriptions/${encodeURIComponent(clientId)}`,
-    {
-      method: "POST",
-      headers: { "x-client-id": clientId },
-      body: fd,
-    }
-  );
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.message || "Save failed");
-  res = { data };
-}
+      let res;
+      if (editingId) {
+        const r = await fetch(
+          `http://213.210.36.199:6098/api/customdoc/update-prescriptions/${editingId}`,
+          {
+            method: "PUT",
+            headers: { "x-client-id": clientId },
+            body: fd,
+          }
+        );
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.message || "Update failed");
+        res = { data };
+      } else {
+        const r = await fetch(
+          `http://213.210.36.199:6098/api/customdoc/custom-prescriptions/${encodeURIComponent(clientId)}`,
+          {
+            method: "POST",
+            headers: { "x-client-id": clientId },
+            body: fd,
+          }
+        );
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.message || "Save failed");
+        res = { data };
+      }
 
       const saved = mapCustomDoc(res.data?.data || {});
       if (editingId) {
@@ -1101,18 +1537,19 @@ if (editingId) {
             />
           </div>
 
+          {/* ✅ Logo field — default bill logo removed, shows "Your Logo" placeholder */}
           <BillImageField
-            label="Clinic Logo (default: bill wala logo)"
+            label="Clinic Logo"
             value={clinic.logoUrl}
-            defaultValue={billLogoDefault}
+            defaultValue=""
             onChange={(v) => updateClinic("logoUrl", v)}
             onError={setError}
-            hint="Logo nahi hoga to neeche wala Default Logo Text dikhega."
+            hint="Upload your clinic logo. If no image is uploaded, the Default Logo Text below will be shown."
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field
-              label="Default Logo Text (agar image nahi)"
+              label="Default Logo Text (if no image)"
               value={clinic.logoText}
               onChange={(v) => updateClinic("logoText", v)}
               placeholder="e.g. ✚"
@@ -1123,7 +1560,7 @@ if (editingId) {
             label="Address"
             value={clinic.address}
             onChange={(v) => updateClinic("address", v)}
-            placeholder="Clinic ka poora address"
+            placeholder="Full clinic address"
           />
           <Field
             label="Contact / Appointment"
@@ -1613,9 +2050,10 @@ function buildClassicPrescriptionHtml(clinic, doctors) {
     )
     .join("");
 
+  // ✅ logo — agar uploaded logo hai to image, warna "Your Logo" placeholder text
   const logoHtml = clinic.logoUrl
     ? `<img class="logo-img" src="${clinic.logoUrl}" alt="Logo" />`
-    : `<div class="logo">${safe(clinic.logoText || "✚")}</div>`;
+    : `<div class="logo">${safe(clinic.logoText || "Your Logo")}</div>`;
 
   return `<!DOCTYPE html>
 <html>
@@ -1669,8 +2107,10 @@ function buildClassicPrescriptionHtml(clinic, doctors) {
     justify-content: center;
     color: ${C.cAccent};
     font-weight: 700;
-    font-size: 17px;
+    font-size: 9px;
     flex-shrink: 0;
+    text-align: center;
+    line-height: 1.1;
   }
   .logo-img {
     width: 42px;
@@ -1860,9 +2300,10 @@ function buildModernPrescriptionHtml(clinic, doctors) {
     )
     .join("");
 
+  // ✅ logo — uploaded logo ya "Your Logo" placeholder
   const logoHtml = clinic.logoUrl
     ? `<img class="logo-img" src="${clinic.logoUrl}" alt="Logo" />`
-    : `<div class="logo">${safe(clinic.logoText || "✚")}</div>`;
+    : `<div class="logo">${safe(clinic.logoText || "Your Logo")}</div>`;
 
   return `<!DOCTYPE html>
 <html>
@@ -1937,8 +2378,10 @@ function buildModernPrescriptionHtml(clinic, doctors) {
     justify-content: center;
     color: ${C.mSideAccent};
     font-weight: 700;
-    font-size: 18px;
+    font-size: 9px;
     flex-shrink: 0;
+    text-align: center;
+    line-height: 1.1;
   }
   .sidebar .clinic-name {
     font-size: 15px;
@@ -2221,9 +2664,6 @@ function buildModernPrescriptionHtml(clinic, doctors) {
 
 /* ============================================================
    BILL SETTINGS PANEL
-   (OpManagement ke bill ke saare elements: logo, stamp, GST,
-    invoice prefix, title, address, contact, email, website,
-    signatory, colours, watermark, paper size)
    ============================================================ */
 
 const BILL_SAVED_KEY = "opSettings_savedBills_v1";
@@ -2233,8 +2673,8 @@ const DEFAULT_BILL_CONFIG = {
   billTitle: "BILL / INVOICE",
   invoicePrefix: "TH",
   gstNo: "36AAJCT3528Q1ZN",
-  logoUrl: billLogoDefault,
-  stampUrl: billStampDefault,
+  logoUrl: "", // ✅ default bill logo removed
+  stampUrl: "", // ✅ default stamp removed
   signLabel: "Authorised Signatory",
   address:
     "Flat No: 301, H.No: 1-68/22, Plot No. 54 & 55, Sri Sai Balaji Avenue, Arunodaya Colony, Madhapur, Hyderabad, Telangana-500081",
@@ -2334,8 +2774,6 @@ const billToDataUrl = (src) =>
     }
   });
 
-
-
 const billPaginate = (count, perFull, perLast) => {
   const chunks = [];
   let idx = 0;
@@ -2360,7 +2798,6 @@ function buildBillSettingsHtml(cfg, design, logoData, stampData) {
 
   const s = SAMPLE_BILL;
   const items = s.items;
-  // structure-only preview: amounts / invoice no / date / patient details khali rehte hain
   const gross = null;
   const disc = null;
   const net = null;
@@ -2373,9 +2810,11 @@ function buildBillSettingsHtml(cfg, design, logoData, stampData) {
   const chunks = billPaginate(items.length, perFull, perLast);
   const totalPages = chunks.length;
 
+  // ✅ default logo removed — agar uploaded logo hai to image, warna "Your Logo"
   const logoImg = logoData
     ? `<img src="${logoData}" alt="Logo"/>`
-    : `<div class="logo-fallback">${billSafe(cfg.companyName)}</div>`;
+    : `<div class="logo-fallback">Your Logo</div>`;
+
   const watermark =
     cfg.showWatermark && logoData
       ? `<img src="${logoData}" alt="" class="watermark-img" />`
@@ -2397,9 +2836,14 @@ function buildBillSettingsHtml(cfg, design, logoData, stampData) {
          <div>Amount Rcvd by: <span style="font-weight:normal;">${billSafe(s.billedBy)}</span></div>
        </div>`
     : "";
+
+  // ✅ stamp — uploaded stamp hai to image, warna "Your Stamp" placeholder
+  const stampImg = stampData
+    ? `<img src="${stampData}" alt="Stamp"/>`
+    : `<div class="stamp-fallback">Your Stamp</div>`;
   const stampHtml = `
     <div class="stamp-section">
-      ${stampData ? `<img src="${stampData}" alt="Stamp"/>` : ""}
+      ${stampImg}
       <div class="sign-line">${billSafe(cfg.signLabel)}</div>
       <div class="company-name">${billSafe(cfg.companyName)}</div>
     </div>`;
@@ -2550,6 +2994,7 @@ function buildBillSettingsHtml(cfg, design, logoData, stampData) {
   .bottom-left-prep { display:flex; flex-direction:column; gap:2px; font-size:12px; font-weight:bold; padding-bottom:2px; }
   .stamp-section { text-align:center; display:flex; flex-direction:column; align-items:center; position:relative; margin-right:40px; }
   .stamp-section img { width:120px; margin-bottom:-22px; }
+  .stamp-fallback { width:120px; height:60px; border:1px dashed #9ca3af; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:#9ca3af; margin-bottom:-10px; }
   .stamp-section .sign-line { font-size:9px; font-weight:bold; width:150px; margin:0 auto; margin-top:-2px; }
   .stamp-section .company-name { font-size:8px; font-weight:bold; color:${A}; }
   .footer { border-top:1px solid #ccc; margin-top:6px; padding-top:4px; font-size:10px; }
@@ -2711,6 +3156,7 @@ ${chunks.map((c, i) => buildPage(c, i + 1)).join("")}
   .thanks { font-size:10px; color:#6b7280; font-style:italic; padding-bottom:3px; }
   .stamp-section { text-align:center; display:flex; flex-direction:column; align-items:center; margin-right:20px; }
   .stamp-section img { width:100px; margin-bottom:-18px; }
+  .stamp-fallback { width:100px; height:50px; border:1px dashed #9ca3af; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:#9ca3af; margin-bottom:-10px; }
   .stamp-section .sign-line { font-size:9px; font-weight:bold; margin-top:-2px; }
   .stamp-section .company-name { font-size:8px; font-weight:bold; color:${A}; }
   .foot { background:${A}; color:#fff; padding:2.5mm 6mm 4mm; text-align:center; }
@@ -2761,24 +3207,23 @@ function BillSettingsPanel({ clientId }) {
     loadSaved();
   }, [loadSaved]);
 
+  const handleBillDelete = async (id) => {
+    if (!window.confirm("Delete this bill?")) return;
+    try {
+      const res = await fetch(
+        `http://213.210.36.199:6098/api/customdoc/delete-bills/${id}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) throw new Error((await res.json()).message || "Delete failed");
+      setSavedList((prev) => prev.filter((i) => i.id !== id));
+      setViewingItem((c) => (c && c.id === id ? null : c));
+      setEditingItem((c) => (c && c.id === id ? null : c));
+    } catch (err) {
+      console.error("Delete bill error:", err);
+      setListError(err.message || "Delete failed");
+    }
+  };
 
-
-const handleBillDelete = async (id) => {
-  if (!window.confirm("Is bill ko delete karna hai?")) return;
-  try {
-    const res = await fetch(
-      `http://62.72.29.27:6098/api/customdoc/delete-bills/${id}`,
-      { method: "DELETE" }
-    );
-    if (!res.ok) throw new Error((await res.json()).message || "Delete failed");
-    setSavedList((prev) => prev.filter((i) => i.id !== id));
-    setViewingItem((c) => (c && c.id === id ? null : c));
-    setEditingItem((c) => (c && c.id === id ? null : c));
-  } catch (err) {
-    console.error("Delete bill error:", err);
-    setListError(err.message || "Delete failed");
-  }
-};
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -2807,7 +3252,7 @@ const handleBillDelete = async (id) => {
       {listLoading && (
         <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600">
           <FiRefreshCw className="w-3.5 h-3.5 animate-spin" />
-          Saved bills load ho rahe hain…
+          Loading saved bills…
         </div>
       )}
       {listError && (
@@ -2826,12 +3271,15 @@ const handleBillDelete = async (id) => {
       <SavedBillsTable
         items={savedList}
         onView={setViewingItem}
-        onEdit={setEditingItem}
+        onEdit={(item) => setEditingItem(item)}
         onDelete={handleBillDelete}
       />
 
       {viewingItem && (
-        <BillViewModal item={viewingItem} onClose={() => setViewingItem(null)} />
+        <BillViewModal
+          item={viewingItem}
+          onClose={() => setViewingItem(null)}
+        />
       )}
     </div>
   );
@@ -2881,8 +3329,8 @@ function SavedBillsTable({ items, onView, onEdit, onDelete }) {
                   <td className="px-4 py-2 font-semibold text-slate-800">
                     {item.companyName || "—"}
                   </td>
-                  <td className="px-4 py-2 text-slate-600">
-                    {item.design === "modern" ? "Modern Band" : "Classic Invoice"}
+                  <td className="px-4 py-2 text-slate-600 capitalize">
+                    {item.design === "modern" ? "Modern Band" : "Classic"}
                   </td>
                   <td className="px-4 py-2 text-slate-500 text-xs">
                     {formatDateTime(item.createdAt)}
@@ -2922,194 +3370,93 @@ function SavedBillsTable({ items, onView, onEdit, onDelete }) {
   );
 }
 
-/* ---------- small bill form helpers ---------- */
+/* ---------- DESIGN BILL PANEL ---------- */
 
-function BillImageField({ label, value, defaultValue, onChange, onError, hint }) {
-  const handleUpload = (e) => {
+function DesignBillPanel({
+  clientId,
+  setSavedList,
+  editingItem,
+  clearEditingItem,
+}) {
+  const [cfg, setCfg] = useState(() => {
+    const base = { ...DEFAULT_BILL_CONFIG };
+    const c = editingItem?.config?.bill || null;
+    if (c) {
+      Object.keys(base).forEach((k) => {
+        if (c[k] !== undefined && c[k] !== null) {
+          base[k] = c[k];
+        }
+      });
+    }
+    return base;
+  });
+
+  const [design, setDesign] = useState(editingItem?.design || "classic");
+  const [generating, setGenerating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [generatedUrl, setGeneratedUrl] = useState("");
+  const [generatedHtml, setGeneratedHtml] = useState("");
+  const [error, setError] = useState("");
+  const editingId = editingItem?.id || null;
+
+  const updateCfg = (key, value) =>
+    setCfg((p) => ({ ...p, [key]: value }));
+
+  const handleLogoUpload = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
     if (!f.type.startsWith("image/")) {
-      onError("Sirf image file allowed hai.");
+      setError("Only image files are allowed for the logo.");
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      onChange(String(reader.result || ""));
-      onError("");
+      updateCfg("logoUrl", String(reader.result || ""));
+      setError("");
     };
     reader.readAsDataURL(f);
   };
 
-  return (
-    <div>
-      <span className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-        {label}
-      </span>
-      <div className="flex items-center gap-3 flex-wrap">
-        <label className="flex items-center justify-center gap-2 h-10 px-3 rounded-lg border-2 border-dashed border-slate-300 bg-white hover:bg-indigo-50 hover:border-indigo-300 cursor-pointer text-xs font-semibold text-slate-600">
-          <FiUploadCloud className="w-4 h-4 text-indigo-500" />
-          {value ? "Change" : "Upload"}
-          <input
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleUpload}
-          />
-        </label>
-        {value ? (
-          <div className="flex items-center gap-2">
-            <img
-              src={value}
-              alt={label}
-              className="h-10 w-16 object-contain rounded border border-slate-200 bg-white"
-            />
-            <button
-              onClick={() => onChange("")}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 hover:text-red-700"
-            >
-              <FiTrash2 className="w-3 h-3" />
-              Remove
-            </button>
-          </div>
-        ) : (
-          <span className="text-[11px] text-slate-400">{hint}</span>
-        )}
-        {value !== defaultValue && (
-          <button
-            onClick={() => onChange(defaultValue)}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700"
-          >
-            <FiRefreshCw className="w-3 h-3" />
-            Reset to OP default
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function BillToggle({ label, checked, onChange }) {
-  return (
-    <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 cursor-pointer">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="h-4 w-4 accent-indigo-600"
-      />
-      {label}
-    </label>
-  );
-}
-
-function BillColorField({ label, value, onChange }) {
-  return (
-    <label className="block">
-      <span className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-        {label}
-      </span>
-      <div className="flex items-center gap-2">
-        <input
-          type="color"
-          value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : "#000000"}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-10 w-12 p-1 rounded-lg border border-slate-200 bg-white cursor-pointer"
-        />
-        <input
-          type="text"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="flex-1 px-3 py-2 text-sm text-slate-800 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400"
-        />
-      </div>
-    </label>
-  );
-}
-
-/* ---------- DESIGN BILL (STEP FLOW: form -> design -> preview) ---------- */
-
-// saved bill (config) se form dobara bharo
-const hydrateBillCfg = (item) => {
-  const c = item?.config || null;
-  const base = { ...DEFAULT_BILL_CONFIG, ...(c || {}) };
-  if (c && "logoUrl" in c) base.logoUrl = unslimImage(c.logoUrl, billLogoDefault);
-  if (c && "stampUrl" in c) base.stampUrl = unslimImage(c.stampUrl, billStampDefault);
-  return base;
-};
-
-function DesignBillPanel({ clientId, setSavedList, editingItem, clearEditingItem }) {
-  const [cfg, setCfg] = useState(() => hydrateBillCfg(editingItem));
-  const [step, setStep] = useState("form");
-  const [selectedDesign, setSelectedDesign] = useState(editingItem?.design || null);
-  const [generating, setGenerating] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [generatedHtml, setGeneratedHtml] = useState("");
-  const [generatedUrl, setGeneratedUrl] = useState("");
-  const [error, setError] = useState("");
-  const editingId = editingItem?.id || null;
-
-  const update = (key, value) => setCfg((p) => ({ ...p, [key]: value }));
-
-  // generatedHtml se blob URL banao / cleanup karo
-  useEffect(() => {
-    if (!generatedHtml) {
-      setGeneratedUrl("");
-      return undefined;
-    }
-    const url = URL.createObjectURL(new Blob([generatedHtml], { type: "text/html" }));
-    setGeneratedUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [generatedHtml]);
-
-  const handleGenerateClick = () => {
-    setError("");
-    if (!cfg.companyName.trim()) {
-      setError("Company name zaroor daalo.");
+  const handleStampUpload = (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    if (!f.type.startsWith("image/")) {
+      setError("Only image files are allowed for the stamp.");
       return;
     }
-    if (!cfg.billTitle.trim()) {
-      setError("Bill title zaroor daalo.");
-      return;
-    }
-    setSelectedDesign(null);
-    setGeneratedHtml("");
-    setStep("chooseDesign");
+    const reader = new FileReader();
+    reader.onload = () => {
+      updateCfg("stampUrl", String(reader.result || ""));
+      setError("");
+    };
+    reader.readAsDataURL(f);
   };
 
-  const handleChooseDesign = async (designKey) => {
+  const handleGenerate = async () => {
     setError("");
+    if (!cfg.companyName.trim()) {
+      setError("Please enter the company name.");
+      return;
+    }
     setGenerating(true);
+    setGeneratedUrl("");
+    setGeneratedHtml("");
     try {
-      const [logoData, stampData] = await Promise.all([
-        billToDataUrl(cfg.logoUrl),
-        billToDataUrl(cfg.stampUrl),
-      ]);
-      const html = buildBillSettingsHtml(cfg, designKey, logoData, stampData);
-      setSelectedDesign(designKey);
+      const logoData = await billToDataUrl(cfg.logoUrl);
+      const stampData = await billToDataUrl(cfg.stampUrl);
+      const html = buildBillSettingsHtml(cfg, design, logoData, stampData);
+      const blob = new Blob([html], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      setGeneratedUrl(url);
       setGeneratedHtml(html);
-      setStep("preview");
     } catch (err) {
-      console.error("Bill generate error:", err);
+      console.error("Generate bill error:", err);
       setError("Failed to generate the preview.");
     } finally {
       setGenerating(false);
     }
   };
 
-  const handleBackToForm = () => {
-    setStep("form");
-    setSelectedDesign(null);
-    setGeneratedHtml("");
-    setError("");
-  };
-
-  const handleBackToDesign = () => {
-    setStep("chooseDesign");
-    setGeneratedHtml("");
-    setError("");
-  };
-
-  // CREATE / SAVE -> PDF banao aur backend (multer) pe upload karo
   const handleCreateSave = async () => {
     if (!generatedHtml || saving) return;
     if (!clientId) {
@@ -3119,25 +3466,52 @@ function DesignBillPanel({ clientId, setSavedList, editingItem, clearEditingItem
     setSaving(true);
     setError("");
     try {
-      const pageHmm = cfg.paperSize === "full" ? 297 : 147.6;
-      const pdfBlob = await htmlToPdfBlob(generatedHtml, ".a4-paper, .paper", pageHmm);
+      const pdfBlob = await htmlToPdfBlob(
+        generatedHtml,
+        ".a4-paper, .paper",
+        cfg.paperSize === "full" ? 297 : 147.6
+      );
       const fd = new FormData();
       fd.append("pdf", pdfBlob, customDocFileName(cfg.companyName, "bill"));
       fd.append("title", cfg.companyName);
-      fd.append("design", selectedDesign || "classic");
+      fd.append("design", design);
       fd.append(
         "config",
         JSON.stringify({
-          ...cfg,
-          logoUrl: slimImage(cfg.logoUrl, billLogoDefault),
-          stampUrl: slimImage(cfg.stampUrl, billStampDefault),
+          bill: {
+            ...cfg,
+            logoUrl: slimImage(cfg.logoUrl, ""),
+            stampUrl: slimImage(cfg.stampUrl, ""),
+          },
         })
       );
 
-      const base = `${CUSTOMDOC_BASE}/custom-bills/${encodeURIComponent(clientId)}`;
-      const res = editingId
-        ? await api.put(`${base}/${editingId}`, fd, { headers: customDocHeaders(clientId) })
-        : await api.post(base, fd, { headers: customDocHeaders(clientId) });
+      let res;
+      if (editingId) {
+        const r = await fetch(
+          `http://213.210.36.199:6098/api/customdoc/update-bills/${editingId}`,
+          {
+            method: "PUT",
+            headers: { "x-client-id": clientId },
+            body: fd,
+          }
+        );
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.message || "Update failed");
+        res = { data };
+      } else {
+        const r = await fetch(
+          `http://213.210.36.199:6098/api/customdoc/custom-bills/${encodeURIComponent(clientId)}`,
+          {
+            method: "POST",
+            headers: { "x-client-id": clientId },
+            body: fd,
+          }
+        );
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.message || "Save failed");
+        res = { data };
+      }
 
       const saved = mapCustomDoc(res.data?.data || {});
       if (editingId) {
@@ -3146,307 +3520,179 @@ function DesignBillPanel({ clientId, setSavedList, editingItem, clearEditingItem
       } else {
         setSavedList((prev) => [saved, ...prev]);
       }
-      setStep("form");
-      setSelectedDesign(null);
+      setGeneratedUrl("");
       setGeneratedHtml("");
     } catch (err) {
       console.error("Save bill error:", err);
-      setError(err.response?.data?.message || err.message || "Bill save nahi ho paya.");
+      setError(
+        err.response?.data?.message || err.message || "Failed to save bill."
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  /* ---------- STEP 1: FORM ---------- */
-  if (step === "form") {
-    return (
-      <div className="space-y-4">
-        <div className="text-sm font-semibold text-slate-700">Design Bill PDF</div>
-        <p className="text-xs text-slate-500">
-          OP Management ke bill me jo logo, stamp, GST, address aur contact
-          use hota hai wahi yahan pre-filled hai. Jo change karna ho karo, phir
-          Generate dabao aur design choose karo.
-        </p>
-
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 space-y-3">
-          <div className="text-xs font-bold uppercase text-slate-500">
-            Company Details
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <Field
-              label="Company / Clinic Name *"
-              value={cfg.companyName}
-              onChange={(v) => update("companyName", v)}
-              placeholder="e.g. Timely HealthTech Pvt. LTD"
-            />
-            <Field
-              label="Bill Title *"
-              value={cfg.billTitle}
-              onChange={(v) => update("billTitle", v)}
-              placeholder="e.g. BILL / INVOICE"
-            />
-            <Field
-              label="Invoice No Prefix"
-              value={cfg.invoicePrefix}
-              onChange={(v) => update("invoicePrefix", v)}
-              placeholder="e.g. TH"
-            />
-            <Field
-              label="GST Number"
-              value={cfg.gstNo}
-              onChange={(v) => update("gstNo", v)}
-              placeholder="e.g. 36AAJCT3528Q1ZN"
-            />
-            <Field
-              label="Signatory Label"
-              value={cfg.signLabel}
-              onChange={(v) => update("signLabel", v)}
-              placeholder="e.g. Authorised Signatory"
-            />
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 space-y-3">
-          <div className="text-xs font-bold uppercase text-slate-500">
-            Logo & Stamp
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <BillImageField
-              label="Company Logo"
-              value={cfg.logoUrl}
-              defaultValue={billLogoDefault}
-              onChange={(v) => update("logoUrl", v)}
-              onError={setError}
-              hint="Logo nahi hoga to company name text dikhega."
-            />
-            <BillImageField
-              label="Company Stamp"
-              value={cfg.stampUrl}
-              defaultValue={billStampDefault}
-              onChange={(v) => update("stampUrl", v)}
-              onError={setError}
-              hint="Stamp nahi hoga to sirf signatory label dikhega."
-            />
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 space-y-3">
-          <div className="text-xs font-bold uppercase text-slate-500">
-            Footer & Contact
-          </div>
-          <Field
-            label="Address"
-            value={cfg.address}
-            onChange={(v) => update("address", v)}
-            placeholder="Company ka poora address"
-            textarea
-            rows={2}
-          />
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Field
-              label="Contact / Helpline"
-              value={cfg.contact}
-              onChange={(v) => update("contact", v)}
-              placeholder="e.g. 90 1048 1048"
-            />
-            <Field
-              label="Support Email"
-              value={cfg.email}
-              onChange={(v) => update("email", v)}
-              placeholder="e.g. support@timelyhealth.in"
-            />
-            <Field
-              label="Website"
-              value={cfg.website}
-              onChange={(v) => update("website", v)}
-              placeholder="e.g. www.timelyhealth.in"
-            />
-          </div>
-          <Field
-            label="Default Patient Address (jab patient address khali ho)"
-            value={cfg.defaultPatientAddress}
-            onChange={(v) => update("defaultPatientAddress", v)}
-            placeholder="e.g. Madhapur, Hyderabad"
-          />
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 space-y-3">
-          <div className="text-xs font-bold uppercase text-slate-500">
-            Style & Options
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <BillColorField
-              label="Accent Colour (title / headings)"
-              value={cfg.accentColor}
-              onChange={(v) => update("accentColor", v)}
-            />
-            <BillColorField
-              label="Net Payable Colour"
-              value={cfg.netColor}
-              onChange={(v) => update("netColor", v)}
-            />
-            <label className="block">
-              <span className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                Paper Size
-              </span>
-              <select
-                value={cfg.paperSize}
-                onChange={(e) => update("paperSize", e.target.value)}
-                className="w-full h-10 px-3 text-sm text-slate-800 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400"
-              >
-                <option value="half">Half A4 (OP bill default)</option>
-                <option value="full">Full A4</option>
-              </select>
-            </label>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <BillToggle
-              label="Logo Watermark"
-              checked={cfg.showWatermark}
-              onChange={(v) => update("showWatermark", v)}
-            />
-            <BillToggle
-              label="Show GST Number"
-              checked={cfg.showGst}
-              onChange={(v) => update("showGst", v)}
-            />
-            <BillToggle
-              label="Prepared by / Amount Rcvd by"
-              checked={cfg.showPreparedBy}
-              onChange={(v) => update("showPreparedBy", v)}
-            />
-            <button
-              onClick={() => setCfg({ ...DEFAULT_BILL_CONFIG })}
-              className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-100"
-            >
-              <FiRefreshCw className="w-3 h-3" />
-              Reset all to OP defaults
-            </button>
-          </div>
-        </div>
-
-        {error && (
-          <div className="flex items-center gap-2 text-xs font-semibold text-red-600">
-            <FiXCircle className="w-4 h-4" />
-            {error}
-          </div>
-        )}
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={handleGenerateClick}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg"
-          >
-            <FiCreditCard className="w-3.5 h-3.5" />
-            Generate Bill
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  /* ---------- STEP 2: CHOOSE DESIGN ---------- */
-  if (step === "chooseDesign") {
-    return (
-      <div className="space-y-4">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="text-sm font-semibold text-slate-700">
-            Choose Bill Design
-          </div>
-          <button
-            onClick={handleBackToForm}
-            className="text-xs font-semibold text-slate-500 hover:text-slate-700"
-          >
-            ← Edit Details
-          </button>
-        </div>
-        <p className="text-xs text-slate-500">
-          Neeche se design choose karo — tabhi full bill preview dikhega.
-        </p>
-
-        {error && (
-          <div className="flex items-center gap-2 text-xs font-semibold text-red-600">
-            <FiXCircle className="w-4 h-4" />
-            {error}
-          </div>
-        )}
-        {generating && (
-          <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600">
-            <FiRefreshCw className="w-3.5 h-3.5 animate-spin" />
-            Generating preview…
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <DesignCard
-            title="Classic Invoice Layout"
-            desc="OP Management wala same bill — logo left, capsule title, Bill To, items table, net payable, stamp aur footer."
-            badge="Classic"
-            selected={selectedDesign === "classic"}
-            onClick={() => !generating && handleChooseDesign("classic")}
-          />
-          <DesignCard
-            title="Modern Band Layout"
-            desc="Coloured header band, Billed To / Visit Details cards, coloured table header aur footer band — modern style."
-            badge="Modern"
-            selected={selectedDesign === "modern"}
-            onClick={() => !generating && handleChooseDesign("modern")}
-          />
-        </div>
-      </div>
-    );
-  }
-
-  /* ---------- STEP 3: PREVIEW ---------- */
-  const pageHmm = cfg.paperSize === "full" ? 297 : 148;
-  const scale = 0.78;
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="text-sm font-semibold text-slate-700">Bill Preview</div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handleBackToDesign}
-            className="text-xs font-semibold text-slate-500 hover:text-slate-700"
-          >
-            ← Change Design
-          </button>
-          <button
-            onClick={handleBackToForm}
-            className="text-xs font-semibold text-slate-500 hover:text-slate-700"
-          >
-            Edit Details
-          </button>
-        </div>
+      <div className="text-sm font-semibold text-slate-700">
+        Design Bill / Invoice
       </div>
+      <p className="text-xs text-slate-500">
+        Fill in company details, upload logo and stamp (optional), then generate
+        and save the bill.
+      </p>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <button
-          onClick={handleCreateSave}
-          disabled={saving}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-60"
-        >
-          {saving ? (
-            <FiRefreshCw className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <FiCheckCircle className="w-3.5 h-3.5" />
-          )}
-          {saving ? "Saving PDF…" : editingId ? "Update Bill" : "Create / Save Bill"}
-        </button>
-        <button
-          onClick={() => printHtmlUrl(generatedUrl)}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
-        >
-          <FiDownload className="w-3.5 h-3.5" />
-          Print / Save as PDF
-        </button>
-        <button
-          onClick={() => downloadHtmlFile(generatedHtml, `${cfg.companyName}-bill`)}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100"
-        >
-          <FiDownload className="w-3.5 h-3.5" />
-          Download HTML
-        </button>
+      <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 space-y-3">
+        <div className="text-xs font-bold uppercase text-slate-500">
+          Company Details
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <Field
+            label="Company Name *"
+            value={cfg.companyName}
+            onChange={(v) => updateCfg("companyName", v)}
+            placeholder="e.g. Timely HealthTech Pvt. LTD"
+          />
+          <Field
+            label="Bill Title"
+            value={cfg.billTitle}
+            onChange={(v) => updateCfg("billTitle", v)}
+            placeholder="e.g. BILL / INVOICE"
+          />
+          <Field
+            label="Invoice Prefix"
+            value={cfg.invoicePrefix}
+            onChange={(v) => updateCfg("invoicePrefix", v)}
+            placeholder="e.g. TH"
+          />
+          <Field
+            label="GST No"
+            value={cfg.gstNo}
+            onChange={(v) => updateCfg("gstNo", v)}
+            placeholder="e.g. 36AAJCT3528Q1ZN"
+          />
+          <Field
+            label="Signatory Label"
+            value={cfg.signLabel}
+            onChange={(v) => updateCfg("signLabel", v)}
+            placeholder="e.g. Authorised Signatory"
+          />
+          <Field
+            label="Contact"
+            value={cfg.contact}
+            onChange={(v) => updateCfg("contact", v)}
+            placeholder="e.g. 90 1048 1048"
+          />
+          <Field
+            label="Email"
+            value={cfg.email}
+            onChange={(v) => updateCfg("email", v)}
+            placeholder="e.g. support@timelyhealth.in"
+          />
+          <Field
+            label="Website"
+            value={cfg.website}
+            onChange={(v) => updateCfg("website", v)}
+            placeholder="e.g. www.timelyhealth.in"
+          />
+        </div>
+
+        <Field
+          label="Address"
+          value={cfg.address}
+          onChange={(v) => updateCfg("address", v)}
+          placeholder="Full company address"
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+              Company Logo
+            </label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleLogoUpload}
+              className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+            />
+            {cfg.logoUrl ? (
+              <img
+                src={cfg.logoUrl}
+                alt="Logo preview"
+                className="h-12 object-contain border border-slate-200 rounded-lg bg-white p-1"
+              />
+            ) : (
+              <div className="text-[11px] text-slate-400">
+                No logo uploaded — "Your Logo" will be shown.
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+              Company Stamp
+            </label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleStampUpload}
+              className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+            />
+            {cfg.stampUrl ? (
+              <img
+                src={cfg.stampUrl}
+                alt="Stamp preview"
+                className="h-12 object-contain border border-slate-200 rounded-lg bg-white p-1"
+              />
+            ) : (
+              <div className="text-[11px] text-slate-400">
+                No stamp uploaded — "Your Stamp" will be shown.
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+              Design
+            </label>
+            <select
+              value={design}
+              onChange={(e) => setDesign(e.target.value)}
+              className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+            >
+              <option value="classic">Classic Bill</option>
+              <option value="modern">Modern Band</option>
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+              Paper Size
+            </label>
+            <select
+              value={cfg.paperSize}
+              onChange={(e) => updateCfg("paperSize", e.target.value)}
+              className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+            >
+              <option value="half">Half Page (A5)</option>
+              <option value="full">Full Page (A4)</option>
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+              Accent Colour
+            </label>
+            <input
+              type="color"
+              value={cfg.accentColor}
+              onChange={(e) => updateCfg("accentColor", e.target.value)}
+              className="w-full h-10 border border-slate-200 rounded-xl bg-white p-1"
+            />
+          </div>
+        </div>
       </div>
 
       {error && (
@@ -3456,39 +3702,87 @@ function DesignBillPanel({ clientId, setSavedList, editingItem, clearEditingItem
         </div>
       )}
 
-      {generatedUrl && (
-        <div className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-100 p-4">
-          <div className="px-1 pb-2 text-xs font-semibold text-slate-600">
-            Bill Preview ({selectedDesign === "modern" ? "Modern Band" : "Classic Invoice"})
-            {" · "}
-            <span className="font-normal text-slate-500">sirf structure — data real bill me aayega</span>
-          </div>
-          <div className="w-full flex justify-center overflow-auto">
-            <iframe
-              title="Generated Bill Preview"
-              src={generatedUrl}
-              className="bg-white shadow-lg border border-slate-300"
-              style={{
-                width: "210mm",
-                height: `${pageHmm}mm`,
-                transform: `scale(${scale})`,
-                transformOrigin: "top center",
-                marginBottom: `-${((1 - scale) * pageHmm).toFixed(1)}mm`,
-              }}
-            />
-          </div>
+      <div className="flex items-center gap-2 flex-wrap">
+        <button
+          onClick={handleGenerate}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg"
+        >
+          <FiFileText className="w-3.5 h-3.5" />
+          Generate Preview
+        </button>
+
+        {generatedHtml && (
+          <>
+            <button
+              onClick={handleCreateSave}
+              disabled={saving}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-60"
+            >
+              {saving ? (
+                <FiRefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FiCheckCircle className="w-3.5 h-3.5" />
+              )}
+              {saving
+                ? "Saving PDF…"
+                : editingId
+                ? "Update Bill"
+                : "Create / Save Bill"}
+            </button>
+            <button
+              onClick={() => printHtmlUrl(generatedUrl)}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+            >
+              <FiDownload className="w-3.5 h-3.5" />
+              Print / Save as PDF
+            </button>
+            <button
+              onClick={() => downloadHtmlFile(generatedHtml, cfg.companyName)}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100"
+            >
+              <FiDownload className="w-3.5 h-3.5" />
+              Download HTML
+            </button>
+          </>
+        )}
+      </div>
+
+      {generating ? (
+        <div className="py-12 flex flex-col items-center gap-3">
+          <div className="h-9 w-9 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
+          <p className="text-sm text-slate-500">Generating preview…</p>
         </div>
+      ) : (
+        generatedUrl && (
+          <div className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-100 p-4">
+            <div className="px-1 pb-2 text-xs font-semibold text-slate-600">
+              Bill Preview ({design === "modern" ? "Modern Band" : "Classic"})
+            </div>
+            <div className="w-full flex justify-center overflow-auto">
+              <iframe
+                title="Generated Bill Preview"
+                src={generatedUrl}
+                className="bg-white shadow-lg border border-slate-300"
+                style={{
+                  width: "210mm",
+                  height: cfg.paperSize === "full" ? "297mm" : "147.6mm",
+                  transform: "scale(0.78)",
+                  transformOrigin: "top center",
+                }}
+              />
+            </div>
+          </div>
+        )
       )}
     </div>
   );
 }
 
 /* ---------- BILL VIEW MODAL ---------- */
+
 function BillViewModal({ item, onClose }) {
-  // PDF ki jagah config se HTML dobara banao (generate jaisa dikhega)
-  // logo/stamp ko unslim + dataURL me convert karo taaki generate preview jaisa dikhe
   const [htmlPreview, setHtmlPreview] = useState("");
-  const [previewReady, setPreviewReady] = useState(false);
+  const pdfUrl = item.pdfPath ? customDocFileUrl(item.pdfPath) : "";
 
   useEffect(() => {
     let cancelled = false;
@@ -3496,46 +3790,32 @@ function BillViewModal({ item, onClose }) {
 
     const build = async () => {
       try {
-        const cfg = item?.config || null;
+        const cfg = item?.config?.bill || null;
         if (!cfg) {
-          if (!cancelled) {
-            setHtmlPreview("");
-            setPreviewReady(true);
-          }
+          if (!cancelled) setHtmlPreview("");
           return;
         }
-        const cfgMerged = { ...DEFAULT_BILL_CONFIG, ...cfg };
-        // saved config me "__default__" marker ho sakta hai — default image wapas lao
-        const logoSrc = unslimImage(cfgMerged.logoUrl, billLogoDefault);
-        const stampSrc = unslimImage(cfgMerged.stampUrl, billStampDefault);
-        // generate flow jaisa data URL me convert karo taaki blob HTML me images load hon
-        const [logoData, stampData] = await Promise.all([
-          billToDataUrl(logoSrc),
-          billToDataUrl(stampSrc),
-        ]);
-        if (cancelled) return;
+        const merged = { ...DEFAULT_BILL_CONFIG, ...cfg };
+        const logoData = await billToDataUrl(merged.logoUrl);
+        const stampData = await billToDataUrl(merged.stampUrl);
         const html = buildBillSettingsHtml(
-          cfgMerged,
+          merged,
           item.design || "classic",
-          logoData || "",
-          stampData || ""
+          logoData,
+          stampData
         );
+        if (cancelled) return;
         objectUrl = URL.createObjectURL(new Blob([html], { type: "text/html" }));
         if (cancelled) {
           URL.revokeObjectURL(objectUrl);
           return;
         }
         setHtmlPreview(objectUrl);
-        setPreviewReady(true);
       } catch {
-        if (!cancelled) {
-          setHtmlPreview("");
-          setPreviewReady(true);
-        }
+        if (!cancelled) setHtmlPreview("");
       }
     };
 
-    setPreviewReady(false);
     setHtmlPreview("");
     build();
 
@@ -3545,12 +3825,8 @@ function BillViewModal({ item, onClose }) {
     };
   }, [item]);
 
-  const pdfUrl = item.pdfPath ? customDocFileUrl(item.pdfPath) : "";
   const url = htmlPreview || pdfUrl;
   const isPdf = !htmlPreview && !!pdfUrl;
-
-  const pageHmm = item.config?.paperSize === "full" ? 297 : 148;
-  const scale = 0.75;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
@@ -3561,52 +3837,31 @@ function BillViewModal({ item, onClose }) {
               {item.companyName || "Bill"}
             </div>
             <div className="text-[11px] text-slate-500">
-              {item.design === "modern" ? "Modern Band" : "Classic Invoice"} ·{" "}
+              {item.design === "modern" ? "Modern Band" : "Classic"} ·{" "}
               {formatDateTime(item.createdAt)}
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {isPdf ? (
-              <>
-                <a
-                  href={pdfUrl}
-                  download={customDocFileName(item.companyName, "bill")}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100"
-                >
-                  <FiDownload className="w-3.5 h-3.5" />
-                  Download PDF
-                </a>
-                <a
-                  href={pdfUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
-                >
-                  <FiEye className="w-3.5 h-3.5" />
-                  Open / Print
-                </a>
-              </>
-            ) : (
-              <>
-                <button
-                  onClick={() =>
-                    downloadHtmlFile(item.html, `${item.companyName}-bill`)
-                  }
-                  className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100"
-                >
-                  <FiDownload className="w-3.5 h-3.5" />
-                  Download
-                </button>
-                <button
-                  onClick={() => printHtmlUrl(url)}
-                  className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
-                >
-                  <FiDownload className="w-3.5 h-3.5" />
-                  Print / PDF
-                </button>
-              </>
+            {pdfUrl ? (
+              <a
+                href={pdfUrl}
+                download={customDocFileName(item.companyName, "bill")}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100"
+              >
+                <FiDownload className="w-3.5 h-3.5" />
+                Download PDF
+              </a>
+            ) : null}
+            {!isPdf && (
+              <button
+                onClick={() => printHtmlUrl(url)}
+                className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+              >
+                <FiDownload className="w-3.5 h-3.5" />
+                Print / PDF
+              </button>
             )}
             <button
               onClick={onClose}
@@ -3635,10 +3890,9 @@ function BillViewModal({ item, onClose }) {
               className="bg-white shadow-lg border border-slate-300"
               style={{
                 width: "210mm",
-                height: `${pageHmm}mm`,
-                transform: `scale(${scale})`,
+                height: "297mm",
+                transform: "scale(0.75)",
                 transformOrigin: "top center",
-                marginBottom: `-${((1 - scale) * pageHmm).toFixed(1)}mm`,
               }}
             />
           </div>
@@ -3648,66 +3902,93 @@ function BillViewModal({ item, onClose }) {
   );
 }
 
-/* ---------- FORM FIELD ---------- */
+/* ---------- SHARED FORM FIELDS ---------- */
 
-function Field({ label, value, onChange, placeholder, textarea, rows, type }) {
+function Field({ label, value, onChange, placeholder }) {
   return (
-    <label className="block">
-      <span className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+    <div className="space-y-1.5">
+      <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
         {label}
-      </span>
-      {textarea ? (
-        <textarea
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          rows={rows || 3}
-          className="w-full px-3 py-2 text-sm text-slate-800 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400"
-        />
+      </label>
+      <input
+        type="text"
+        value={value || ""}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+      />
+    </div>
+  );
+}
+
+function BillImageField({ label, value, defaultValue, onChange, onError, hint }) {
+  const handleUpload = (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    if (!f.type.startsWith("image/")) {
+      if (onError) onError("Only image files are allowed.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      onChange(String(reader.result || ""));
+      if (onError) onError("");
+    };
+    reader.readAsDataURL(f);
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+        {label}
+      </label>
+      <input
+        type="file"
+        accept="image/*"
+        onChange={handleUpload}
+        className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+      />
+      {value ? (
+        <div className="flex items-center gap-3">
+          <img
+            src={value}
+            alt="Preview"
+            className="h-12 object-contain border border-slate-200 rounded-lg bg-white p-1"
+          />
+          <button
+            onClick={() => onChange("")}
+            className="text-xs font-semibold text-red-600 hover:text-red-700"
+          >
+            Remove
+          </button>
+        </div>
       ) : (
+        <div className="text-[11px] text-slate-400">Your Logo</div>
+      )}
+      {hint && <div className="text-[11px] text-slate-400">{hint}</div>}
+    </div>
+  );
+}
+
+function BillColorField({ label, value, onChange }) {
+  return (
+    <div className="space-y-1.5">
+      <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+        {label}
+      </label>
+      <div className="flex items-center gap-2">
         <input
-          type={type || "text"}
+          type="color"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          className="w-full px-3 py-2 text-sm text-slate-800 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400"
+          className="w-10 h-9 border border-slate-200 rounded-lg bg-white p-0.5"
         />
-      )}
-    </label>
-  );
-}
-
-/* ---------- small sub-components ---------- */
-
-function SectionTab({ active, onClick, icon, label }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-bold whitespace-nowrap border-b-2 transition-all ${
-        active
-          ? "border-indigo-600 text-indigo-700"
-          : "border-transparent text-slate-500 hover:text-slate-700"
-      }`}
-    >
-      {icon}
-      {label}
-    </button>
-  );
-}
-
-function ProfileRow({ icon, label, value }) {
-  return (
-    <div className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50">
-      <div className="h-8 w-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
-        {icon}
-      </div>
-      <div className="min-w-0">
-        <div className="text-[10px] font-bold uppercase text-slate-400">
-          {label}
-        </div>
-        <div className="text-sm font-semibold text-slate-800 break-words">
-          {value || "—"}
-        </div>
+        <input
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="flex-1 px-2.5 py-2 text-xs font-mono border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500"
+        />
       </div>
     </div>
   );

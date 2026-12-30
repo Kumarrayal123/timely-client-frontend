@@ -2,7 +2,7 @@ import axios from "axios";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-const BASE_URL = "http://62.72.29.27:6098/";
+const BASE_URL = "http://213.210.36.199:6098/";
 
 const LeaveRequestForm = () => {
   const navigate = useNavigate();
@@ -102,7 +102,7 @@ const LeaveRequestForm = () => {
     setErrorMessage("");
 
     try {
-      const response = await axios.post("http://62.72.29.27:6098/api/leaves/add-leave", formData);
+      const response = await axios.post("http://213.210.36.199:6098/api/leaves/add-leave", formData);
       if (response.status === 201) {
         setSuccessMessage("✅ Leave application submitted successfully!");
         setFormData({

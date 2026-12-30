@@ -1256,7 +1256,7 @@
 //                     <FaCheck className="text-green-600" />
 //                     <div className="flex-1 min-w-0">
 //                       <p className="text-xs font-semibold text-gray-800 truncate">{panDocumentFileName || "PAN document uploaded"}</p>
-//                       <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `http://62.72.29.27:6098${panDocumentUrl}`}
+//                       <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `http://213.210.36.199:6098${panDocumentUrl}`}
 //                         target="_blank" rel="noreferrer" className="text-[10px] text-blue-600 underline">
 //                         View uploaded file
 //                       </a>
@@ -1307,7 +1307,7 @@
 //                     <FaCheck className="text-green-600" />
 //                     <div className="flex-1 min-w-0">
 //                       <p className="text-xs font-semibold text-gray-800 truncate">{aadharDocumentFileName || "Aadhaar document uploaded"}</p>
-//                       <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `http://62.72.29.27:6098${aadharDocumentUrl}`}
+//                       <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `http://213.210.36.199:6098${aadharDocumentUrl}`}
 //                         target="_blank" rel="noreferrer" className="text-[10px] text-blue-600 underline">
 //                         View uploaded file
 //                       </a>
@@ -2926,7 +2926,7 @@
 //                     <FaCheck className="text-emerald-600" />
 //                     <div className="flex-1 min-w-0">
 //                       <p className="text-xs font-bold text-slate-800 truncate">{panDocumentFileName || "PAN document uploaded"}</p>
-//                       <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `http://62.72.29.27:6098${panDocumentUrl}`}
+//                       <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `http://213.210.36.199:6098${panDocumentUrl}`}
 //                         target="_blank" rel="noreferrer" className="text-[10px] text-indigo-600 underline">
 //                         View uploaded file
 //                       </a>
@@ -2978,7 +2978,7 @@
 //                     <FaCheck className="text-emerald-600" />
 //                     <div className="flex-1 min-w-0">
 //                       <p className="text-xs font-bold text-slate-800 truncate">{aadharDocumentFileName || "Aadhaar document uploaded"}</p>
-//                       <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `http://62.72.29.27:6098${aadharDocumentUrl}`}
+//                       <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `http://213.210.36.199:6098${aadharDocumentUrl}`}
 //                         target="_blank" rel="noreferrer" className="text-[10px] text-indigo-600 underline">
 //                         View uploaded file
 //                       </a>
@@ -3284,7 +3284,6 @@
 // export default AddEmployeePage;
 
 
-
 import axios from "axios";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -3460,11 +3459,13 @@ const AddEmployeePage = () => {
 
   // ─── EMPLOYEE LIMIT MODAL STATES (NEW) ───
   const [showLimitModal, setShowLimitModal] = useState(false);
-  const [limitIncrement, setLimitIncrement] = useState(5);
+  const [limitIncrement, setLimitIncrement] = useState("5");
   const [paying, setPaying] = useState(false);
   const [pricingOrderId, setPricingOrderId] = useState("");
   const [currentEmployeeLimit, setCurrentEmployeeLimit] = useState(5);
   const [limitErrorMsg, setLimitErrorMsg] = useState("");
+  const [planMeta, setPlanMeta] = useState(null);       // { limit, planName, orderId }
+  const [usedEmployees, setUsedEmployees] = useState(null);
 
   // Dropdowns
   const [departments, setDepartments] = useState([]);
@@ -3517,6 +3518,45 @@ const AddEmployeePage = () => {
       document.body.appendChild(script);
     }
   }, []);
+
+  // ✅ Plan + employee count fetch (banner ke liye)
+
+  // ✅ Plan se employee limit nikalo ("HRMS management (up to 5 employees)" jaisa label ya direct field)
+  const parseEmployeeLimit = (d) => {
+    if (!d) return null;
+    const ap = d.activePlan || {};
+    const direct = [ap.employeeLimit, d.employeeLimit, ap.maxEmployees, d.maxEmployees, ap.plan?.employeeLimit]
+      .map((v) => Number(v)).find((v) => Number.isFinite(v) && v > 0);
+    if (direct) return direct;
+    for (const p of ap.products || []) {
+      const m = String(p?.label || "").match(/up\s*to\s*(\d+)\s*employees?/i);
+      if (m) return Number(m[1]);
+    }
+    return null;
+  };
+
+  const fetchPlanUsage = async (cid) => {
+    if (!cid) return;
+    try {
+      const planRes = await axios.get(`${API_BASE_URL}/clients/myplan/${cid}`, { params: { clientId: cid } });
+      const d = planRes.data?.data;
+      if (d) setPlanMeta({ limit: parseEmployeeLimit(d), planName: d.activePlan?.planName || "", orderId: d.activePlan?.orderId || "" });
+    } catch (e) { console.warn("plan fetch failed", e?.message); }
+    try {
+      const empRes = await axios.get(`${API_BASE_URL}/employees/get-employees`, { params: { clientId: cid } });
+      const list = Array.isArray(empRes.data) ? empRes.data : empRes.data?.data || [];
+      setUsedEmployees(list.length);
+    } catch (e) { console.warn("employee count fetch failed", e?.message); }
+  };
+
+  // ✅ Typed employee count → amount (₹500 per employee)
+  const PRICE_PER_EMPLOYEE = 500;
+  const incrementCount = parseInt(limitIncrement, 10);
+  const incrementValid = Number.isInteger(incrementCount) && incrementCount >= 1 && incrementCount <= 1000;
+
+  const planInfo = (planMeta && planMeta.limit && usedEmployees !== null)
+    ? { limit: planMeta.limit, used: usedEmployees, left: planMeta.limit - usedEmployees, planName: planMeta.planName }
+    : null;
 
   const getUsedShiftTypes = () => shiftList.map(s => (s.shiftType || '').toUpperCase()).filter(Boolean);
 
@@ -3605,6 +3645,7 @@ const AddEmployeePage = () => {
     if (clientId) {
       fetchAllShifts();
       fetchLocations();
+      fetchPlanUsage(clientId);
     }
   }, [clientId]);
 
@@ -4187,6 +4228,10 @@ const AddEmployeePage = () => {
   // PAY & UPDATE EMPLOYEE LIMIT (NEW)
   // ─────────────────────────────────────────────
   const handlePayAndUpdateLimit = async () => {
+    if (!incrementValid) {
+      setErrorMessage("Please enter a valid number of employees (minimum 1).");
+      return;
+    }
     if (!pricingOrderId) {
       setErrorMessage("Pricing order ID missing. Please contact support.");
       setShowLimitModal(false);
@@ -4201,7 +4246,7 @@ const AddEmployeePage = () => {
     try {
       const res = await axios.post(`${API_BASE_URL}/pricing/create-razorpay-order`, {
         pricingOrderId,
-        increment: Number(limitIncrement),
+        increment: incrementCount,
       });
 
       if (!res.data.success) throw new Error(res.data.message || "Order creation failed");
@@ -4236,8 +4281,10 @@ const AddEmployeePage = () => {
 
             if (upd.data.success) {
               setShowLimitModal(false);
+              if (Number(upd.data.employeeLimit) > 0) setPlanMeta((p) => ({ ...(p || {}), limit: Number(upd.data.employeeLimit) }));
+              fetchPlanUsage(clientId);
               setSuccessMessage(
-                `✅ Employee limit increased to ${upd.data.employeeLimit}! Ab aap aur employees add kar sakte hain.`
+                `✅ Employee limit increased to ${upd.data.employeeLimit}! You can now add more employees.`
               );
               setTimeout(() => setSuccessMessage(""), 5000);
             } else {
@@ -4405,10 +4452,10 @@ const AddEmployeePage = () => {
         err.response?.status === 403 ||
         /employee.*limit|limit.*reached|upgrade.*plan|quota.*exceed|max.*employee/i.test(errMsg)
       ) {
-        setPricingOrderId(errData.pricingOrderId || "");
-        setCurrentEmployeeLimit(errData.currentLimit || 5);
+        setPricingOrderId(errData.pricingOrderId || planMeta?.orderId || "");
+        setCurrentEmployeeLimit(errData.currentLimit || planMeta?.limit || 5);
         setLimitErrorMsg(errMsg);
-        setLimitIncrement(5);
+        setLimitIncrement("5");
         setShowLimitModal(true);
         setErrorMessage("");
       } else {
@@ -4519,6 +4566,26 @@ const AddEmployeePage = () => {
             <FaCheck className="text-emerald-500" /> ✅ Salary increment applied!
           </div>
         )}
+
+
+          {/* ✅ EMPLOYEE PLAN LIMIT BANNER */}
+          {planInfo && (
+            <div className={`mb-4 flex items-center justify-between gap-3 flex-wrap px-4 py-3 rounded-xl border ${planInfo.left <= 0 ? "bg-rose-50 border-rose-200" : "bg-indigo-50 border-indigo-200"}`}>
+              <div className="flex items-center gap-3 flex-wrap">
+                <div className="flex items-center gap-4 flex-wrap text-sm">
+                  <span className="font-bold text-slate-800">👥 Employees: <span className="text-indigo-700">{planInfo.used}</span> / {planInfo.limit}</span>
+                  <span className={`font-bold ${planInfo.left <= 0 ? "text-rose-600" : "text-emerald-600"}`}>
+                    {planInfo.left <= 0 ? "Employee limit is full" : `You can add ${planInfo.left} more employee${planInfo.left === 1 ? "" : "s"}`}
+                  </span>
+                  {planInfo.planName && <span className="text-xs text-slate-500">Plan: {planInfo.planName}</span>}
+                </div>
+                <div className="flex-1 min-w-[120px] max-w-xs h-2 bg-white rounded-full overflow-hidden border border-slate-200">
+                  <div className={`h-full ${planInfo.left <= 0 ? "bg-rose-500" : "bg-indigo-500"}`} style={{ width: `${Math.min(100, Math.round((planInfo.used / Math.max(1, planInfo.limit)) * 100))}%` }} />
+                </div>
+              </div>
+              <button type="button" onClick={() => navigate("/employeelist", { state: { openUpgrade: true } })} className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded-full hover:bg-indigo-700 shadow-sm whitespace-nowrap">⬆ Upgrade Employee</button>
+            </div>
+          )}
 
         <form onSubmit={handleSubmit} autoComplete="off" className="space-y-6">
           {/* AUTOFILL */}
@@ -4770,7 +4837,7 @@ const AddEmployeePage = () => {
                     <FaCheck className="text-emerald-600" />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-slate-800 truncate">{panDocumentFileName || "PAN document uploaded"}</p>
-                      <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `http://62.72.29.27:6098${panDocumentUrl}`}
+                      <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `http://213.210.36.199:6098${panDocumentUrl}`}
                         target="_blank" rel="noreferrer" className="text-[10px] text-indigo-600 underline">
                         View uploaded file
                       </a>
@@ -4822,7 +4889,7 @@ const AddEmployeePage = () => {
                     <FaCheck className="text-emerald-600" />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-slate-800 truncate">{aadharDocumentFileName || "Aadhaar document uploaded"}</p>
-                      <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `http://62.72.29.27:6098${aadharDocumentUrl}`}
+                      <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `http://213.210.36.199:6098${aadharDocumentUrl}`}
                         target="_blank" rel="noreferrer" className="text-[10px] text-indigo-600 underline">
                         View uploaded file
                       </a>
@@ -5156,26 +5223,24 @@ const AddEmployeePage = () => {
             <div className="p-5 space-y-4">
               <p className="text-sm text-slate-600 leading-relaxed">
                 {limitErrorMsg ||
-                  `Aapke current plan me sirf ${currentEmployeeLimit} employees add kar sakte hain aur wo limit full ho chuka hai. Aur employees add karne ke liye apna limit badhayein.`}
+                  `Your current plan allows only ${currentEmployeeLimit} employees and the limit is full. Increase your limit to add more employees.`}
               </p>
 
-              {/* Dropdown */}
+              {/* Employee count input */}
               <div>
-                <label className={LABEL_CLS}>Kitne employees aur add karne hain?</label>
-                <select
+                <label className={LABEL_CLS}>How many employees do you want to add?</label>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
                   value={limitIncrement}
-                  onChange={(e) => setLimitIncrement(Number(e.target.value))}
+                  onChange={(e) => setLimitIncrement(e.target.value)}
                   className={INPUT_CLS}
                   disabled={paying}
-                >
-                  {[5, 10, 15, 20, 25, 30].map((n) => (
-                    <option key={n} value={n}>
-                      +{n} employees — ₹{(n / 5) * 500}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="e.g. 3"
+                />
                 <p className="mt-2 text-[11px] text-slate-500">
-                  💡 ₹500 per 5 employees · Payment Razorpay se secure hai
+                  💡 ₹{PRICE_PER_EMPLOYEE} per employee · Payments are secured by Razorpay
                 </p>
               </div>
 
@@ -5183,7 +5248,7 @@ const AddEmployeePage = () => {
               <div className="bg-indigo-50 rounded-xl p-3 flex items-center justify-between border border-indigo-100">
                 <span className="text-sm font-semibold text-slate-700">Total Amount</span>
                 <span className="text-2xl font-bold text-indigo-700">
-                  ₹{(limitIncrement / 5) * 500}
+                  ₹{incrementValid ? incrementCount * PRICE_PER_EMPLOYEE : 0}
                 </span>
               </div>
 
@@ -5200,7 +5265,7 @@ const AddEmployeePage = () => {
                 <button
                   type="button"
                   onClick={handlePayAndUpdateLimit}
-                  disabled={paying || !pricingOrderId}
+                  disabled={paying || !pricingOrderId || !incrementValid}
                   className="flex-1 px-4 py-2.5 rounded-full font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-md transition-all"
                 >
                   {paying ? (

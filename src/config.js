@@ -6,8 +6,8 @@ const isLocalhost = hostname === "localhost" || hostname === "127.0.0.1" || host
 
 export const API_BASE_URL = isLocalhost 
   ? "http://localhost:6098/api" 
-  : "http://62.72.29.27:6098/api";
+  : "http://213.210.36.199:6098/api";
 
 export const API_DOMAIN = isLocalhost 
   ? "http://localhost:6098/api" 
-  : "http://62.72.29.27:6098/api";
+  : "http://213.210.36.199:6098/api";

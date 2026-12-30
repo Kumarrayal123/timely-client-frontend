@@ -13,7 +13,7 @@ import TimelyNavbar from '../Components/TimelyNavbar';
 /* ══════════════════════════════════════════════
    API BASE URL
    ══════════════════════════════════════════════ */
-const API_BASE_URL = "http://62.72.29.27:6098";
+const API_BASE_URL = "http://213.210.36.199:6098";
 
 /* ══════════════════════════════════════════════
    DUMMY ADD-ONS DATA
@@ -1079,7 +1079,7 @@ export default Price;
 // import TimelyFooter from './TimelyFooter';
 // import TimelyNavbar from '../Components/TimelyNavbar';
 
-// const API_BASE_URL = "http://62.72.29.27:6098";
+// const API_BASE_URL = "http://213.210.36.199:6098";
 
 // /* ══════════════════════════════════════════════
 //    DUMMY ADD-ONS DATA

@@ -108,7 +108,7 @@ function MyJobs() {
     try {
       const email = localStorage.getItem("employeeEmail");
       if (!email) return;
-      const res = await axios.get("http://62.72.29.27:6098/api/employees/get-employees");
+      const res = await axios.get("http://213.210.36.199:6098/api/employees/get-employees");
       const employees = res.data || [];
       const match = employees.find(e => e.email?.toLowerCase() === email.toLowerCase());
       if (match) {
@@ -120,7 +120,7 @@ function MyJobs() {
         const empIdForLocation = match.employeeId;
         if (empIdForLocation) {
           try {
-            const locRes = await axios.get(`http://62.72.29.27:6098/api/employees/mylocation/${empIdForLocation}`);
+            const locRes = await axios.get(`http://213.210.36.199:6098/api/employees/mylocation/${empIdForLocation}`);
             if (locRes.data && locRes.data.success && locRes.data.data) {
               const locData = Array.isArray(locRes.data.data) ? locRes.data.data[0] : locRes.data.data;
               if (locData?.location?.name) {

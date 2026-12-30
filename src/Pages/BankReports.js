@@ -30,8 +30,8 @@ import {
 import "./EmployeeList.css";
 import "./EmployeeDashboard.css";
 
-const API_BASE_URL = "http://62.72.29.27:6098/api";
-const FILE_BASE_URL = "http://62.72.29.27:6098";
+const API_BASE_URL = "http://213.210.36.199:6098/api";
+const FILE_BASE_URL = "http://213.210.36.199:6098";
 
 const BankReports = () => {
   const [allData, setAllData] = useState([]);

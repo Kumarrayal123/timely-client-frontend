@@ -1,7 +1,7 @@
 
 // import React, { useState, useEffect } from "react";
 
-// const API_URL = "http://62.72.29.27:6098/api/clients";
+// const API_URL = "http://213.210.36.199:6098/api/clients";
 
 // const Clients = () => {
 //   const [clients, setClients] = useState([]);

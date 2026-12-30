@@ -4,7 +4,7 @@ import { FaEye, FaCheck, FaTimes, FaTrash, FaSearch, FaDownload, FaBuilding, FaU
 import { FiCalendar, FiCheckCircle, FiClock, FiDownload, FiFilter, FiList, FiTrash2, FiXCircle, FiRefreshCw } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 
-const API_BASE_URL = 'http://62.72.29.27:6098';
+const API_BASE_URL = 'http://213.210.36.199:6098';
 
 export default function ClaimedOTManagement() {
   const [claims, setClaims] = useState([]);
