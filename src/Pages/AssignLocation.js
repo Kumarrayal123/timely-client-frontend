@@ -7,7 +7,7 @@ export default function AssignLocation() {
   const [longitude, setLongitude] = useState("");
   const [message, setMessage] = useState("");
 
-  const BASE_URL = "http://213.210.36.199:6098/api/employees";
+  const BASE_URL = "https://clientapi.timelyhealth.ai/api/employees";
 
   const handleAssign = async () => {
     try {

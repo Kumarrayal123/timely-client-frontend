@@ -43,7 +43,7 @@ const Occasions = () => {
     setError('');
     try {
       // Use the generic employee endpoint to build the occasions list
-      const res = await axios.get("http://213.210.36.199:6098/api/employees/get-employees");
+      const res = await axios.get("https://clientapi.timelyhealth.ai/api/employees/get-employees");
       const employees = res.data || [];
       
       const today = new Date();

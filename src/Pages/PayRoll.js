@@ -1158,7 +1158,7 @@ useEffect(() => {
   const ATTENDANCE_SUMMARY_API_URL = `${API_BASE_URL}/attendancesummary/get`;
   const ATTENDANCE_CALCULATE_API_URL = `${API_BASE_URL}/attendancesummary/calculate`;
   const ATTENDANCE_DETAILS_API_URL = `${API_BASE_URL}/attendance/allattendance`;
-  const BULK_PAYROLL_API_URL = `http://localhost:6098/api/attendancesummary/bulk-payroll`;
+  const BULK_PAYROLL_API_URL = `https://clientapi.timelyhealth.ai/api/attendancesummary/bulk-payroll`;
   const LEAVES_API_URL = `${API_BASE_URL}/leaves/leaves?status=approved`;
   const EMPLOYEES_API_URL = `${API_BASE_URL}/employees/get-employees`;
   const UPDATE_PAYROLL_API_URL = `${API_BASE_URL}/attendancesummary/updatePayroll`;
@@ -2352,7 +2352,7 @@ useEffect(() => {
         const adminId = localStorage.getItem("adminId") || "admin";
         const adminEmail = localStorage.getItem("adminEmail") || localStorage.getItem("employeeEmail") || "admin@system.com";
 
-        await axios.post("http://localhost:6098/user-activity/log", {
+        await axios.post("https://clientapi.timelyhealth.ai/user-activity/log", {
           userId: adminId,
           userName: adminName,
           userEmail: adminEmail,

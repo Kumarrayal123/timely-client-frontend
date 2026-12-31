@@ -125,7 +125,6 @@ import ContactPage from "./Pages/ContactPage.js";
 import DepartmentDashboard from "./Pages/DepartmentDashboard.js";
 import EmployeeLocation from "./Pages/EmployeeLocation.js";
 import EmployeeSalary from "./Pages/EmployeeSalary.js";
-import HomePage from "./Pages/HomePage.js";
 import LeavesReport from "./Pages/LeavesReport.js";
 import AddLocationPage from "./Pages/Location.js";
 import LocationListPage from "./Pages/LocationListPage.js";
@@ -271,6 +270,7 @@ import Settings from "./Pages/Settings.js"
 import MyPlans from "./Pages/MyPlans.js";
 import TimelySuitePricing from "./Pages/TimelySuitePricing.js"
 import Camp from "./Pages/Camp.js"
+import HomePage from "./Pages/HomePage.js";
 
 // 🔥 NEW: Global Session Guard Component with Activity Monitoring
 const SessionGuard = ({ children }) => {
@@ -643,7 +643,7 @@ function App() {
                 <Route path="/comp-off-requests" element={<AdminCompOffRequests />} />
                 <Route path="/ot-claims" element={<ClaimedOTManagement />} />
                 <Route path="/employeesissues" element={<AdminIssueManagement />} />
-                <Route path="/my-products" element={<MyProducts />} />
+                <Route path="/myproducts" element={<MyProducts />} />
                 <Route path="/company-ip" element={<CompanyIPManagement />} />
                 <Route path="/qrcode" element={<QRScanner />} />
                 <Route path="/employee-locations" element={<EmployeeLocations />} />

@@ -721,7 +721,7 @@
 
 
 
-// const API_BASE_URL = 'http://213.210.36.199:6098/api'
+// const API_BASE_URL = 'https://clientapi.timelyhealth.ai/api'
 // // Add Razorpay script
 // const loadRazorpayScript = () => {
 //   return new Promise((resolve) => {
@@ -2018,7 +2018,7 @@ import Select from 'react-select';
 
 
 
-const API_BASE_URL = 'http://213.210.36.199:6098/api'
+const API_BASE_URL = 'https://clientapi.timelyhealth.ai/api'
 // Add Razorpay script
 const loadRazorpayScript = () => {
   return new Promise((resolve) => {

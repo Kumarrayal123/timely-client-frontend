@@ -132,7 +132,7 @@ const CreateCoupon = () => {
         formDataToSend.append('couponImage', couponImage);
       }
 
-      const res = await fetch(`http://localhost:6098/api/vendor/create-coupon/${formData.vendorId}`, {
+      const res = await fetch(`https://clientapi.timelyhealth.ai/api/vendor/create-coupon/${formData.vendorId}`, {
         method: "POST",
         body: formDataToSend,
       });
@@ -197,7 +197,7 @@ const CreateCoupon = () => {
         formDataToSend.append('couponImage', couponImage);
       }
 
-      const res = await fetch(`http://localhost:6098/api/vendor/create-bulkcoupon/${formData.vendorId}`, {
+      const res = await fetch(`https://clientapi.timelyhealth.ai/api/vendor/create-bulkcoupon/${formData.vendorId}`, {
         method: "POST",
         body: formDataToSend,
       });

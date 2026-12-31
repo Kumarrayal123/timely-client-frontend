@@ -1730,7 +1730,7 @@ const LoginPage = () => {
         if (res.ok && data.success) {
           persistClientSession(data, trimmedEmail);
           setIsLoading(false);
-          navigate('/op-dashboard', { replace: true });
+          navigate('/myproducts', { replace: true });
           return;
         }
         if (data && data.message) throw new Error(data.message);

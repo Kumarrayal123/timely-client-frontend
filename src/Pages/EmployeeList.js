@@ -28,7 +28,7 @@
 //     const fetchEmployees = async () => {
 //       try {
 //         const response = await axios.get(
-//           "http://localhost:6098/api/employees/get-employees"
+//           "https://clientapi.timelyhealth.ai/api/employees/get-employees"
 //         );
 //         // We now keep all employees so the user can see/toggle hidden ones
 //         setEmployees(response.data);
@@ -40,7 +40,7 @@
 //     const fetchLocations = async () => {
 //       try {
 //         const response = await axios.get(
-//           "http://localhost:6098/api/location/alllocation"
+//           "https://clientapi.timelyhealth.ai/api/location/alllocation"
 //         );
 //         let locationsData = [];
 //         if (response.data?.locations) {
@@ -94,7 +94,7 @@
 //           status: newStatus
 //         };
 
-//         await axios.put(`http://localhost:6098/api/employees/update/${emp._id}`, payload);
+//         await axios.put(`https://clientapi.timelyhealth.ai/api/employees/update/${emp._id}`, payload);
 
 //         // Update local state
 //         setEmployees(employees.map(e => e._id === emp._id ? { ...e, status: newStatus } : e));
@@ -113,7 +113,7 @@
 //     if (window.confirm("Are you sure you want to delete this employee?")) {
 //       try {
 //         await axios.delete(
-//           `http://localhost:6098/api/employees/delete-employee/${id}`
+//           `https://clientapi.timelyhealth.ai/api/employees/delete-employee/${id}`
 //         );
 //         setEmployees(employees.filter((emp) => emp._id !== id));
 //         alert("✅ Employee deleted successfully!");
@@ -155,7 +155,7 @@
 //     try {
 //       // Backend assign-location endpoint expects coordinates (as seen in AssignLocation.js)
 //       const response = await axios.put(
-//         `http://localhost:6098/api/employees/assign-location/${selectedEmployeeForLocation.employeeId}`,
+//         `https://clientapi.timelyhealth.ai/api/employees/assign-location/${selectedEmployeeForLocation.employeeId}`,
 //         {
 //           name: selectedLoc.name,
 //           latitude: selectedLoc.latitude,
@@ -440,7 +440,7 @@
 //     const fetchEmployees = async () => {
 //       try {
 //         const response = await axios.get(
-//           "http://localhost:6098/api/employees/get-employees"
+//           "https://clientapi.timelyhealth.ai/api/employees/get-employees"
 //         );
 //         setEmployees(response.data);
 //       } catch (error) {
@@ -451,7 +451,7 @@
 //     const fetchLocations = async () => {
 //       try {
 //         const response = await axios.get(
-//           "http://localhost:6098/api/location/alllocation"
+//           "https://clientapi.timelyhealth.ai/api/location/alllocation"
 //         );
 //         let locationsData = [];
 //         if (response.data?.locations) {
@@ -505,7 +505,7 @@
 //           status: newStatus
 //         };
 
-//         await axios.put(`http://localhost:6098/api/employees/update/${emp._id}`, payload);
+//         await axios.put(`https://clientapi.timelyhealth.ai/api/employees/update/${emp._id}`, payload);
 
 //         setEmployees(employees.map(e => e._id === emp._id ? { ...e, status: newStatus } : e));
 //         alert(`✅ Employee status updated to ${newStatus}`);
@@ -523,7 +523,7 @@
 //     if (window.confirm("Are you sure you want to delete this employee?")) {
 //       try {
 //         await axios.delete(
-//           `http://localhost:6098/api/employees/delete-employee/${id}`
+//           `https://clientapi.timelyhealth.ai/api/employees/delete-employee/${id}`
 //         );
 //         setEmployees(employees.filter((emp) => emp._id !== id));
 //         alert("✅ Employee deleted successfully!");
@@ -563,7 +563,7 @@
 //     setLoading(true);
 //     try {
 //       const response = await axios.put(
-//         `http://localhost:6098/api/employees/assign-location/${selectedEmployeeForLocation.employeeId}`,
+//         `https://clientapi.timelyhealth.ai/api/employees/assign-location/${selectedEmployeeForLocation.employeeId}`,
 //         {
 //           name: selectedLoc.name,
 //           latitude: selectedLoc.latitude,
@@ -902,7 +902,7 @@
 //   const [itemsPerPage, setItemsPerPage] = useState(10);
 //   const navigate = useNavigate();
 
-//   const API_BASE_URL = "http://localhost:6098/api";
+//   const API_BASE_URL = "https://clientapi.timelyhealth.ai/api";
 
 //   useEffect(() => {
 //     const fetchEmployees = async () => {
@@ -1558,7 +1558,7 @@
   
 //   const navigate = useNavigate();
 
-//   const API_BASE_URL = "http://localhost:6098/api";
+//   const API_BASE_URL = "https://clientapi.timelyhealth.ai/api";
 
 //   useEffect(() => {
 //     const fetchEmployees = async () => {
@@ -2350,7 +2350,7 @@
   
 //   const navigate = useNavigate();
 
-//   const API_BASE_URL = "http://localhost:6098/api";
+//   const API_BASE_URL = "https://clientapi.timelyhealth.ai/api";
 
 //   useEffect(() => {
 //     const fetchEmployees = async () => {
@@ -3805,7 +3805,6 @@
 // export default EmployeeList;
 
 
-
 import axios from "axios";
 import { useEffect, useRef, useState } from "react";
 import { FaBuilding, FaUserTag, FaChevronDown, FaChevronUp, FaCamera, FaTimes, FaFilePdf, FaFileImage, FaDownload } from "react-icons/fa";
@@ -3873,8 +3872,8 @@ const EmployeeList = () => {
   const [pricingOrderId, setPricingOrderId] = useState("");
   const [limitModalError, setLimitModalError] = useState("");
 
-  const API_BASE_URL = "http://localhost:6098/api";
-  const FILE_BASE_URL = "http://localhost:6098";
+  const API_BASE_URL = "https://clientapi.timelyhealth.ai/api";
+  const FILE_BASE_URL = "https://clientapi.timelyhealth.ai";
 
  // ✅ Step 1: clientId resolve karo (localStorage se)
 useEffect(() => {
@@ -4116,7 +4115,7 @@ useEffect(() => {
     setPaying(true);
     setLimitModalError("");
     try {
-      const res = await axios.post(`${API_BASE_URL}/pricing/create-razorpay-order`, { pricingOrderId, increment: incrementCount });
+      const res = await axios.post(`${API_BASE_URL}/pricing/create-razorpay-order`, { pricingOrderId, increment: incrementCount, pricePerEmployee: PRICE_PER_EMPLOYEE });
       if (!res.data.success) throw new Error(res.data.message || "Order creation failed");
       const { order, key_id, amount, pricingOrderId: pId, increment } = res.data;
       const options = {

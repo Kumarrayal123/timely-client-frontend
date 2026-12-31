@@ -32,7 +32,7 @@
 //       try {
 //         setLoading(true);
 //         const res = await axios.get(
-//           `http://213.210.36.199:6098/api/employees/mylocation/${employeeId}`
+//           `https://clientapi.timelyhealth.ai/api/employees/mylocation/${employeeId}`
 //         );
 
 //         if (res.data && res.data.success && res.data.data) {

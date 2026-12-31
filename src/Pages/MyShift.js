@@ -33,7 +33,7 @@
 //       try {
 //         setLoading(true);
 //         const res = await axios.get(
-//           `http://213.210.36.199:6098/api/shifts/employee/${employeeId}`
+//           `https://clientapi.timelyhealth.ai/api/shifts/employee/${employeeId}`
 //         );
 
 //         if (res.data) {
@@ -236,7 +236,7 @@
 //         console.log("🔍 Fetching shift for employee:", employeeId);
 
 //         const res = await axios.get(
-//           `http://213.210.36.199:6098/api/shifts/employee/${employeeId}`
+//           `https://clientapi.timelyhealth.ai/api/shifts/employee/${employeeId}`
 //         );
 
 //         console.log("📱 API Response:", res.data); // Debug log

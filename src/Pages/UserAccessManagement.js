@@ -487,7 +487,7 @@
 // import "react-toastify/dist/ReactToastify.css";
 
 // // Use relative path for proxy to handle it, or environment variable
-// const API_BASE_URL = "http://213.210.36.199:6098/api"; 
+// const API_BASE_URL = "https://clientapi.timelyhealth.ai/api"; 
 
 // const UserAccessManagement = () => {
 //   const [employees, setEmployees] = useState([]);
@@ -929,7 +929,7 @@
 // import "react-toastify/dist/ReactToastify.css";
 
 // // Use relative path for proxy to handle it, or environment variable
-// const API_BASE_URL = "http://213.210.36.199:6098/api"; 
+// const API_BASE_URL = "https://clientapi.timelyhealth.ai/api"; 
 
 // const UserAccessManagement = () => {
 //   const [employees, setEmployees] = useState([]);
@@ -1435,7 +1435,7 @@
 // import "react-toastify/dist/ReactToastify.css";
 
 // // Use relative path for proxy to handle it, or environment variable
-// const API_BASE_URL = "http://213.210.36.199:6098/api"; 
+// const API_BASE_URL = "https://clientapi.timelyhealth.ai/api"; 
 
 // const UserAccessManagement = () => {
 //   const [employees, setEmployees] = useState([]);
@@ -1943,7 +1943,7 @@
 // import "react-toastify/dist/ReactToastify.css";
 
 // // Use relative path for proxy to handle it, or environment variable
-// const API_BASE_URL = "http://213.210.36.199:6098/api"; 
+// const API_BASE_URL = "https://clientapi.timelyhealth.ai/api"; 
 
 // const UserAccessManagement = () => {
 //   const [employees, setEmployees] = useState([]);
@@ -2541,7 +2541,7 @@
 // import "react-toastify/dist/ReactToastify.css";
 
 // // Use relative path for proxy to handle it, or environment variable
-// const API_BASE_URL = "http://213.210.36.199:6098/api";
+// const API_BASE_URL = "https://clientapi.timelyhealth.ai/api";
 
 // const UserAccessManagement = () => {
 //   const [employees, setEmployees] = useState([]);
@@ -3113,7 +3113,7 @@
 // import { isEmployeeHidden } from "../utils/employeeStatus";
 
 // // Use relative path for proxy to handle it, or environment variable
-// const API_BASE_URL = "http://213.210.36.199:6098/api"; 
+// const API_BASE_URL = "https://clientapi.timelyhealth.ai/api"; 
 
 // const UserAccessManagement = () => {
 //   const [employees, setEmployees] = useState([]);
@@ -3748,7 +3748,7 @@
 // import "./EmployeeDashboard.css";
 
 // // Use relative path for proxy to handle it, or environment variable
-// const API_BASE_URL = "http://213.210.36.199:6098/api"; 
+// const API_BASE_URL = "https://clientapi.timelyhealth.ai/api"; 
 
 // const UserAccessManagement = () => {
 //   const [employees, setEmployees] = useState([]);
@@ -4527,7 +4527,6 @@
 //     </div>
 //   );
 // };
-
 // export default UserAccessManagement;
 import axios from "axios";
 import { useEffect, useRef, useState } from "react";
@@ -4556,7 +4555,7 @@ import { isEmployeeHidden } from "../utils/employeeStatus";
 import "../index.css";
 import "./EmployeeDashboard.css";
 
-const API_BASE_URL = "http://213.210.36.199:6098/api"; 
+const API_BASE_URL = "https://clientapi.timelyhealth.ai/api"; 
 
 const UserAccessManagement = () => {
   const [employees, setEmployees] = useState([]);
@@ -4741,7 +4740,10 @@ const UserAccessManagement = () => {
   const fetchEmployees = async () => {
     setLoading(true);
     try {
-      const response = await axios.get(`${API_BASE_URL}/employees/get-employees`);
+      const clientId = localStorage.getItem("clientId") || "";
+      const response = await axios.get(`${API_BASE_URL}/employees/get-employees`, {
+        params: { clientId },
+      });
       const activeEmployees = response.data.filter(emp => !isEmployeeHidden(emp));
       setEmployees(activeEmployees);
     } catch (error) {

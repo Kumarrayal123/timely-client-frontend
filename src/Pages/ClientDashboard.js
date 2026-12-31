@@ -122,7 +122,7 @@ const LoginPage = () => {
       }
 
       // 2. Second Attempt: Employee Login
-      const empResponse = await fetch("http://213.210.36.199:6098/api/employees/login", {
+      const empResponse = await fetch("https://clientapi.timelyhealth.ai/api/employees/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
@@ -1087,7 +1087,7 @@ export default LoginPage;
 //       }
 
 //       // 2. Second Attempt: Employee Login
-//       const empResponse = await fetch("http://213.210.36.199:6098/api/employees/login", {
+//       const empResponse = await fetch("https://clientapi.timelyhealth.ai/api/employees/login", {
 //         method: "POST",
 //         headers: { "Content-Type": "application/json" },
 //         body: JSON.stringify({ email, password }),

@@ -6,7 +6,7 @@ export default function AdminEmployeeLocations() {
   const [form, setForm] = useState({ name: "", latitude: "", longitude: "" });
   const [message, setMessage] = useState("");
 
-  const BASE_URL = "http://213.210.36.199:6098api/employees";
+  const BASE_URL = "https://clientapi.timelyhealth.ai/api/employees";
 
   // ✅ Fetch all employees
   const fetchEmployees = async () => {

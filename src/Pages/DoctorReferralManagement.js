@@ -6,8 +6,8 @@ import { FiEye, FiEdit2 } from "react-icons/fi";
 import "./EmployeeDashboard.css";
 import "./EmployeeLeaves.css";
 
-// ✅ BASE URLs — switch to http://213.210.36.199:6098/api for local
-const BASE_API = "http://213.210.36.199:6098/api";
+// ✅ BASE URLs — switch to https://clientapi.timelyhealth.ai/api for local
+const BASE_API = "https://clientapi.timelyhealth.ai/api";
 const API_BASE_URL = `${BASE_API}/referralcontacts`;
 
 const STATUS_OPTIONS = ["active", "inactive"];

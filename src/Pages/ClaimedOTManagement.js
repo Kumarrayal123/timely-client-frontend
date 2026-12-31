@@ -5,7 +5,7 @@ import { FiCalendar, FiCheckCircle, FiClock, FiDownload, FiFilter, FiList, FiTra
 import { toast } from 'react-toastify';
 import { isEmployeeHidden } from '../utils/employeeStatus';
 
-const API_BASE_URL = 'http://localhost:6098';
+const API_BASE_URL = 'https://clientapi.timelyhealth.ai';
 
 export default function ClaimedOTManagement() {
   const [claims, setClaims] = useState([]);

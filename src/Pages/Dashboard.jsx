@@ -78,6 +78,7 @@ const Dashboard = () => {
   };
 
   // ✅ SINGLE API CALL — saara dashboard data ek saath
+   // ✅ SINGLE API CALL — saara dashboard data ek saath
   const fetchData = useCallback(async () => {
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
@@ -86,13 +87,28 @@ const Dashboard = () => {
       setLoading(true);
       setError(null);
 
+      // ✅ clientId nikaalo (getEmployees jaisa — customClientId priority)
+      const clientId = (
+        localStorage.getItem("customClientId") ||
+        localStorage.getItem("clientCustomId") ||
+        localStorage.getItem("clientId") ||
+        ""
+      ).trim().toUpperCase();
+
+      if (!clientId) {
+        setError("Client ID not found. Please login again.");
+        setLoading(false);
+        isFetchingRef.current = false;
+        return;
+      }
+
       const res = await axios.get(`${API_BASE_URL}/dashboard/summary`, {
         params: {
           month: new Date(selectedMonth).getMonth() + 1,
-          year: new Date(selectedMonth).getFullYear()
+          year: new Date(selectedMonth).getFullYear(),
+          clientId,   // ✅ added
         }
       });
-
       if (!res.data.success) throw new Error("Invalid response");
 
       const d = res.data.data;

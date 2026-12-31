@@ -1,375 +1,284 @@
-// src/components/MyProducts.jsx
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useEffect, useState } from "react";
+import axios from "axios";
+import { useNavigate } from "react-router-dom";
+import { API_BASE_URL } from "../config";
+import { FiChevronRight, FiPackage } from "react-icons/fi";
 import {
-  FaBuilding,
+  FaHospital,
   FaUsers,
-  FaTasks,
   FaCampground,
-  FaPeopleArrows,
-  FaBoxOpen,
-  FaUserPlus,
-  FaThumbsUp,
-  FaClock,
-  FaCodeBranch,
-  FaExternalLinkAlt,
-  FaCheckCircle,
-  FaEye
-} from 'react-icons/fa';
-import { FiCalendar, FiAward } from 'react-icons/fi';
-import '../index.css';
-import './EmployeeDashboard.css';
+  FaBriefcase,
+  FaGlobe,
+} from "react-icons/fa";
+
+// Product label → icon + title + route
+const PRODUCT_CONFIG = [
+  {
+    match: /opd/i,
+    icon: FaHospital,
+    iconBg: "bg-blue-50",
+    iconColor: "text-blue-600",
+    title: "OPD",
+    route: "/op-dashboard",
+  },
+  {
+    match: /hrms/i,
+    icon: FaUsers,
+    iconBg: "bg-indigo-50",
+    iconColor: "text-indigo-600",
+    title: "HRMS",
+    route: "/dashboard",
+  },
+  {
+    match: /camp/i,
+    icon: FaCampground,
+    iconBg: "bg-emerald-50",
+    iconColor: "text-emerald-600",
+    title: "CAMP",
+    route: "/camp",
+  },
+  {
+    match: /hiring/i,
+    icon: FaBriefcase,
+    iconBg: "bg-purple-50",
+    iconColor: "text-purple-600",
+    title: "HIRING",
+    route: "https://ingrainhire.ingrainsystems.com/client-login",
+    external: true,
+  },
+  {
+    match: /website/i,
+    icon: FaGlobe,
+    iconBg: "bg-amber-50",
+    iconColor: "text-amber-600",
+    title: "WEBSITE",
+    route: null,
+  },
+];
 
 const MyProducts = () => {
-  const [hoveredProduct, setHoveredProduct] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [products, setProducts] = useState([]);
+  const [planName, setPlanName] = useState("");
+  const [clientName, setClientName] = useState("");
 
-  // ─── Get credentials from localStorage ───
-  const getCredentials = () => {
-    const userRole = localStorage.getItem('userRole');
-    let email = '', password = '';
-
-    if (userRole === 'admin') {
-      email = localStorage.getItem('adminEmail') || '';
-      const userData = JSON.parse(localStorage.getItem('userData') || '{}');
-      password = userData.password || localStorage.getItem('adminPassword') || '';
-    } else if (userRole === 'employee') {
-      const employeeData = JSON.parse(localStorage.getItem('employeeData') || '{}');
-      email = employeeData.email || localStorage.getItem('employeeEmail') || '';
-      password = employeeData.password || localStorage.getItem('employeePassword') || '';
-    } else if (userRole === 'client') {
-      const clientData = JSON.parse(localStorage.getItem('clientData') || '{}');
-      email = clientData.email || localStorage.getItem('clientEmail') || '';
-      password = clientData.password || localStorage.getItem('clientPassword') || '';
-    }
-
-    console.log('🔑 Credentials:', { email, password, userRole });
-    return { email, password, userRole };
-  };
-
-  // ─── Calculate expiry date (30 days from now) ───
-  const getExpiryDate = () => {
-    const date = new Date();
-    date.setDate(date.getDate() + 30);
-    return date;
-  };
-
-  // ─── Calculate days remaining ───
-  const getDaysRemaining = () => {
-    const now = new Date();
-    const expiry = getExpiryDate();
-    const diffTime = expiry - now;
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    return diffDays;
-  };
-
-  // ─── PRODUCT DATA ───
-  const products = [
-    {
-      id: 1,
-      name: "HRMS",
-      icon: <FaBuilding className="text-xl" />,
-      link: "http://localhost:3000/my-products",
-      status: "Active",
-      expiryDate: getExpiryDate(),
-      requiresAuth: false,
-      loginPage: "default",
-      isLaunched: true
-    },
-    {
-      id: 2,
-      name: "RECRUITMENT",
-      icon: <FaUserPlus className="text-xl" />,
-      link: "https://ingrainhire.ingrainsystems.com/client-login",
-      status: "Active",
-      expiryDate: getExpiryDate(),
-      requiresAuth: true,
-      loginPage: "client",
-      isLaunched: false
-    },
-    {
-      id: 3,
-      name: "TASK MANAGEMENT",
-      icon: <FaTasks className="text-xl" />,
-      link: "https://taskmanagement.iryax.com",
-      status: "Beta",
-      expiryDate: getExpiryDate(),
-      requiresAuth: true,
-      loginPage: "default",
-      isLaunched: false
-    },
-    {
-      id: 4,
-      name: "CAMP",
-      icon: <FaCampground className="text-xl" />,
-      link: "http://localhost:3001", // ⭐ FIXED: /login path add karo
-      status: "Active",
-      expiryDate: getExpiryDate(),
-      requiresAuth: true, // ⭐ FIXED: true karo taaki params bheje
-      loginPage: "default",
-      isLaunched: false
-    },
-    {
-      id: 5,
-      name: "CO-WORKING",
-      icon: <FaPeopleArrows className="text-xl" />,
-      link: "https://coworking.iryax.com",
-      status: "Development",
-      expiryDate: getExpiryDate(),
-      requiresAuth: false,
-      loginPage: "default",
-      isLaunched: false
-    }
-  ];
-
-  // ─── STATS ───
-  const totalProducts = products.length;
-  const activeProducts = products.filter(p => p.status === "Active").length;
-  const daysRemaining = getDaysRemaining();
-
-  // ─── LINK HANDLER ───
-  const handleLaunchProduct = (product) => {
-    console.log('🚀 Launching product:', product.name);
-    console.log('🔗 Product link:', product.link);
-    console.log('🔐 Requires auth:', product.requiresAuth);
-
-    // ⭐ If already launched, just open
-    if (product.isLaunched) {
-      window.open(product.link, '_blank');
-      return;
-    }
-
-    // ⭐ If product doesn't require auth, just open
-    if (!product.requiresAuth) {
-      window.open(product.link, '_blank');
-      return;
-    }
-
-    // ⭐ For products that require auth - get credentials
-    const { email, password, userRole } = getCredentials();
-
-    if (!email || !password) {
-      alert(`Please login first to access ${product.name}.`);
-      return;
-    }
-
-    setIsLoading(true);
-
-    const baseUrl = product.link;
-    const params = new URLSearchParams();
-    params.append('email', email);
-    params.append('password', password);
-    params.append('autoLogin', 'true');
-    params.append('role', userRole || 'employee');
-
-    // ⭐ Special handling for Recruitment (Client Login)
-    if (product.loginPage === 'client') {
-      params.append('clientLogin', 'true');
-      params.append('skipOtp', 'true');
-    }
-
-    // ⭐ Final URL - baseUrl already has /login
-    const finalUrl = `${baseUrl}?${params.toString()}`;
-
-    console.log('🔗 Final URL:', finalUrl);
-    console.log('📧 Email:', email);
-    console.log('🔐 Password:', password);
-
-    const newWindow = window.open(finalUrl, '_blank');
-
-    if (newWindow) {
-      setIsLoading(false);
-    } else {
-      alert('Please allow popups for this site to auto-login.');
-      setIsLoading(false);
-      window.open(product.link, '_blank');
-    }
-  };
-
-  // ─── STATUS BADGE ───
-  const getStatusBadge = (status) => {
-    const styles = {
-      Active: 'bg-green-100/80 text-green-700 border-green-200/50',
-      Beta: 'bg-yellow-100/80 text-yellow-700 border-yellow-200/50',
-      Development: 'bg-blue-100/80 text-blue-700 border-blue-200/50'
-    };
-    const icons = {
-      Active: <FaCheckCircle className="text-[7px] mr-1" />,
-      Beta: <FaCodeBranch className="text-[7px] mr-1" />,
-      Development: <FaClock className="text-[7px] mr-1" />
-    };
+  const getCustomClientId = () => {
     return (
-      <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wider border backdrop-blur-sm ${styles[status] || 'bg-gray-100/80 text-gray-700 border-gray-200/50'}`}>
-        {icons[status]}
-        {status}
-      </span>
+      localStorage.getItem("customClientId") ||
+      localStorage.getItem("clientCustomId") ||
+      localStorage.getItem("clientId") ||
+      ""
     );
   };
 
-  // ─── GLASSMORPHISM STYLES ───
-  const glassStyle = "bg-white/80 backdrop-blur-xl border border-white/30 shadow-[0_8px_32px_rgba(0,0,0,0.08)] hover:shadow-[0_12px_48px_rgba(59,130,246,0.15)]";
-  const gradientHeader = "bg-gradient-to-r from-blue-50 via-blue-100/80 to-white";
-  const glassCard = "bg-white/70 backdrop-blur-lg border border-white/40 shadow-[0_8px_32px_rgba(0,0,0,0.06)]";
+
+    const handleHireClick = () => {
+    const userRole = localStorage.getItem("userRole");
+    let email = "";
+    let password = "";
+
+    if (userRole === "admin") {
+      email = localStorage.getItem("adminEmail") || "";
+      const userData = JSON.parse(localStorage.getItem("userData") || "{}");
+      password = userData.password || localStorage.getItem("adminPassword") || "";
+    } else if (userRole === "employee") {
+      const employeeData = JSON.parse(localStorage.getItem("employeeData") || "{}");
+      email = employeeData.email || localStorage.getItem("employeeEmail") || "";
+      password = employeeData.password || localStorage.getItem("employeePassword") || "";
+    }
+
+    if (!email || !password) {
+      alert("Please login first to access Hire.");
+      return;
+    }
+
+    const params = new URLSearchParams();
+    params.append("email", email);
+    params.append("password", password);
+    params.append("autoLogin", "true");
+    params.append("role", userRole || "employee");
+    params.append("clientLogin", "true");
+    params.append("skipOtp", "true");
+
+    window.open(
+      `https://ingrainhire.ingrainsystems.com/client-login?${params.toString()}`,
+      "_blank"
+    );
+  };
+
+  useEffect(() => {
+    const fetchPlan = async () => {
+      try {
+        const cid = getCustomClientId();
+        if (!cid) {
+          setError("Client ID not found. Please login again.");
+          setLoading(false);
+          return;
+        }
+
+        const res = await axios.get(
+          `${API_BASE_URL}/clients/myplan/${cid}`,
+          { params: { clientId: cid } }
+        );
+
+        if (res.data?.success && res.data?.data) {
+          const d = res.data.data;
+          setPlanName(d.activePlan?.planName || "");
+          setClientName(d.client?.name || "");
+          const rawProducts = d.activePlan?.products || [];
+
+          const mapped = rawProducts.map((p) => {
+            const cfg = PRODUCT_CONFIG.find((c) => c.match.test(p.label || ""));
+            const IconComp = cfg?.icon || FiPackage;
+            return {
+              label: p.label,
+              subItems: p.subItems || [],
+              iconComp: IconComp,
+              iconBg: cfg?.iconBg || "bg-slate-100",
+              iconColor: cfg?.iconColor || "text-slate-600",
+              title: cfg?.title || p.label,
+              route: cfg?.route || null,
+              external: cfg?.external || false,
+            };
+          });
+
+          setProducts(mapped);
+        } else {
+          setError("Failed to fetch plan details.");
+        }
+      } catch (err) {
+        setError(err?.response?.data?.message || "Failed to load products.");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchPlan();
+  }, []);
+
+  const handleProductClick = (product) => {
+    if (!product.route) return;
+
+    // ✅ Hiring — credentials ke saath open karo
+    if (product.external && /hiring/i.test(product.title || product.label || "")) {
+      handleHireClick();
+      return;
+    }
+
+    if (product.external) {
+      window.location.href = product.route;
+    } else {
+      navigate(product.route);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-center">
+          <div className="w-10 h-10 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mx-auto"></div>
+          <p className="mt-3 text-sm text-slate-500 font-medium">Loading your products...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div className="max-w-md w-full bg-white rounded-2xl shadow-lg border border-rose-200 p-6 text-center">
+          <div className="text-3xl mb-2">⚠️</div>
+          <h2 className="text-lg font-bold text-slate-800 mb-1">Unable to load</h2>
+          <p className="text-sm text-slate-500">{error}</p>
+          <button
+            onClick={() => navigate("/")}
+            className="mt-4 px-5 py-2.5 rounded-full bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700"
+          >
+            Go to Login
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="emp-dash">
-      <main className="p-2 sm:p-4 lg:p-6">
-        {/* Dashboard Header */}
-        <div className="emp-dash__header">
-          <div>
-            <h1 className="emp-dash__greeting">
-              My <span>Products</span>
+    <div className="min-h-screen bg-slate-50 p-3 sm:p-4">
+      <div className="w-full">
+
+        {/* Header */}
+        <div className="mb-4">
+          <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-1">
+            Products
+          </p>
+          <div className="flex items-end justify-between gap-3 flex-wrap">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+              {clientName ? `${clientName}'s Products` : "My Products"}
             </h1>
-            {/* <p className="emp-dash__subtitle">
-              Manage and monitor all your products in one place.
-            </p> */}
-          </div>
-          {/* <div className="emp-dash__date-pill bg-white/70 backdrop-blur-lg border border-white/50 shadow-lg">
-            <FiCalendar className="text-blue-500" />
-            <span>
-              {new Date().toLocaleDateString("en-US", {
-                weekday: "short",
-                year: "numeric",
-                month: "short",
-                day: "numeric",
-              })}
-            </span>
-          </div> */}
-        </div>
-
-        {/* Top KPI Stats Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-          <div className={`${glassCard} rounded-xl p-4 transition-all duration-300 hover:shadow-[0_8px_32px_rgba(59,130,246,0.12)]`}>
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Total Products</span>
-              <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center">
-                <FaBoxOpen className="text-blue-500 text-sm" />
-              </div>
-            </div>
-            <div className="text-2xl font-bold text-gray-900 mt-1">
-              {totalProducts}
-            </div>
-            <div className="text-[10px] text-gray-400 font-medium">available products</div>
-          </div>
-
-          <div className={`${glassCard} rounded-xl p-4 transition-all duration-300 hover:shadow-[0_8px_32px_rgba(59,130,246,0.12)]`}>
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Active Products</span>
-              <div className="w-8 h-8 rounded-lg bg-green-500/10 flex items-center justify-center">
-                <FaThumbsUp className="text-green-500 text-sm" />
-              </div>
-            </div>
-            <div className="text-2xl font-bold text-gray-900 mt-1">
-              {activeProducts}
-            </div>
-            <div className="text-[10px] text-gray-400 font-medium">currently live</div>
-          </div>
-
-          <div className={`${glassCard} rounded-xl p-4 transition-all duration-300 hover:shadow-[0_8px_32px_rgba(59,130,246,0.12)]`}>
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Days Remaining</span>
-              <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center">
-                <FiAward className="text-amber-500 text-sm" />
-              </div>
-            </div>
-            <div className="text-2xl font-bold text-gray-900 mt-1">
-              {daysRemaining}
-            </div>
-            <div className="text-[10px] text-gray-400 font-medium">until expiry</div>
+            {planName && (
+              <span className="text-xs text-slate-500">
+                Plan: <span className="font-semibold text-indigo-600">{planName}</span>
+              </span>
+            )}
           </div>
         </div>
 
-        {/* Products Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-          {products.map((product, index) => (
-            <motion.div
-              key={product.id}
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.05 }}
-              className={`${glassStyle} rounded-xl overflow-hidden transition-all duration-300`}
-              onMouseEnter={() => setHoveredProduct(product.id)}
-              onMouseLeave={() => setHoveredProduct(null)}
-            >
-              {/* Product Header */}
-              <div className={`${gradientHeader} px-4 py-3 border-b border-white/30`}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-blue-400 flex items-center justify-center text-white shadow-md">
-                      {product.icon}
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-gray-800">{product.name}</h3>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        {getStatusBadge(product.status)}
-                        {product.requiresAuth && !product.isLaunched && (
-                          <span className="text-[6px] px-1 py-0.5 rounded-full bg-purple-100/80 text-purple-600 border border-purple-200/50 font-medium">
-                            Auto-Login
-                          </span>
-                        )}
-                        {product.loginPage === 'client' && !product.isLaunched && (
-                          <span className="text-[6px] px-1 py-0.5 rounded-full bg-green-100/80 text-green-600 border border-green-200/50 font-medium">
-                            Client
-                          </span>
-                        )}
-                        {product.isLaunched && (
-                          <span className="text-[6px] px-1 py-0.5 rounded-full bg-emerald-100/80 text-emerald-600 border border-emerald-200/50 font-medium">
-                            ✓ Launched
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Product Body */}
-              <div className="p-4">
-                {/* Expiry Date */}
-                <div className="flex items-center justify-between text-xs text-gray-600 mb-3">
-                  <span className="font-medium">Expires:</span>
-                  <span className="font-bold text-amber-600">
-                    {product.expiryDate.toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric'
-                    })}
-                  </span>
-                </div>
-
-                {/* Action Button */}
-                <button
-                  className={`w-full py-2 text-xs font-bold text-center rounded-lg transition-all shadow-sm flex items-center justify-center gap-2 ${
-                    product.isLaunched
-                      ? 'bg-gradient-to-r from-emerald-500 to-emerald-400 hover:from-emerald-600 hover:to-emerald-500 text-white'
-                      : 'bg-gradient-to-r from-blue-500 to-blue-400 hover:from-blue-600 hover:to-blue-500 text-white'
-                  }`}
-                  onClick={() => handleLaunchProduct(product)}
-                  disabled={isLoading}
+        {/* Sleek Cards Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+          {products.map((product, idx) => {
+            const IconComp = product.iconComp;
+            const clickable = !!product.route;
+            return (
+              <button
+                key={idx}
+                onClick={() => handleProductClick(product)}
+                disabled={!clickable}
+                className={`group flex items-center gap-3 bg-white rounded-xl border border-slate-200 px-4 py-3.5 text-left transition-all ${
+                  clickable
+                    ? "hover:border-indigo-300 hover:shadow-md cursor-pointer"
+                    : "opacity-70 cursor-not-allowed"
+                }`}
+              >
+                {/* Icon */}
+                <div
+                  className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${product.iconBg} ${product.iconColor}`}
                 >
-                  {isLoading && product.requiresAuth && !product.isLaunched ? (
-                    <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                  ) : product.isLaunched ? (
-                    <>
-                      <FaEye className="text-[10px]" />
-                      Open
-                    </>
-                  ) : (
-                    <>
-                      <FaExternalLinkAlt className="text-[10px]" />
-                      Launch
-                    </>
+                  <IconComp size={18} />
+                </div>
+
+                {/* Title + subtitle */}
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-sm font-bold text-slate-800 group-hover:text-indigo-700 transition-colors truncate">
+                    {product.title}
+                  </h3>
+                  {product.subItems?.length > 0 && (
+                    <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                      {product.subItems[0]}
+                    </p>
                   )}
-                </button>
-              </div>
-            </motion.div>
-          ))}
+                </div>
+
+                {/* Chevron */}
+                {clickable && (
+                  <FiChevronRight
+                    size={16}
+                    className="text-slate-300 group-hover:text-indigo-500 group-hover:translate-x-0.5 transition-all shrink-0"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
-      </main>
+
+        {products.length === 0 && (
+          <div className="text-center py-16 text-slate-400">
+            <p className="text-sm">No products found in your plan.</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
-
-
 
 export default MyProducts;

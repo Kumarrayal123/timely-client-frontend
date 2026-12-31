@@ -30,8 +30,8 @@ import {
 import "./EmployeeList.css";
 import "./EmployeeDashboard.css";
 
-const API_BASE_URL = "http://213.210.36.199:6098/api";
-const FILE_BASE_URL = "http://213.210.36.199:6098";
+const API_BASE_URL = "https://clientapi.timelyhealth.ai/api";
+const FILE_BASE_URL = "https://clientapi.timelyhealth.ai";
 
 const BankReports = () => {
   const [allData, setAllData] = useState([]);

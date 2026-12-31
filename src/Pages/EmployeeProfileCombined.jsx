@@ -45,7 +45,7 @@ import {
 import { FiUserCheck, FiEye } from "react-icons/fi";
 import axios from "axios";
 
-const API_BASE_URL = "http://213.210.36.199:6098/api";
+const API_BASE_URL = "https://clientapi.timelyhealth.ai/api";
 
 // Pin Code Utility
 const PINCODE_DATA = {

@@ -1719,11 +1719,11 @@
 //       "/score": "Score Board",
 //       "/assessment-manager": "Assessments",
 //       "/documents": "Documents",
-      
+
 //       // 🔥 UPDATED EXPENSE PATHS
 //       "/all-expensives": "Expenses",
 //       "/all-other-expensives": "Other Expenses",
-      
+
 //       "/events": "Events",
 //       "/employee-events": "My Events",
 //       "/employee-resignation": "Resignation",
@@ -1893,11 +1893,11 @@
 //       dropdown: [
 //         { name: "Payroll Dashboard", path: "/payroll-dashboard" },
 //         { name: "Payroll", path: "/payroll" },
-        
+
 //         // 🔥 Simple Expenses name
 //         { name: "Expenses", path: "/all-expensives" },
 //         { name: "Other Expenses", path: "/all-other-expensives" },
-        
+
 //         { name: "User Activity", path: "/useractivity" },
 //         { name: "User Access", path: "/useraccess" },
 //         { name: "Shifts", path: "/shift" },
@@ -2090,36 +2090,36 @@
 //             -ms-overflow-style: none;
 //             scrollbar-width: none;
 //           }
-          
+
 //           /* Glass morphism */
 //           .sidebar-glass {
 //             background: rgba(255, 255, 255, 0.95);
 //             backdrop-filter: blur(20px);
 //             -webkit-backdrop-filter: blur(20px);
 //           }
-          
+
 //           /* Active gradient */
 //           .active-gradient {
 //             background: linear-gradient(135deg, #16A34A 0%, #059669 100%);
 //             box-shadow: 0 4px 15px rgba(22, 163, 74, 0.3);
 //           }
-          
+
 //           /* External glow */
 //           .external-glow {
 //             background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
 //             box-shadow: 0 4px 15px rgba(124, 58, 237, 0.3);
 //           }
-          
+
 //           /* Smooth transitions */
 //           .sidebar-item {
 //             transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 //           }
-          
+
 //           /* Badge pulse */
 //           .badge-pulse {
 //             animation: pulse-badge 2s infinite;
 //           }
-          
+
 //           @keyframes pulse-badge {
 //             0%, 100% {
 //               opacity: 1;
@@ -2467,6 +2467,7 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
       "/letterhead": "Letter Head",
       "/op-settings": "Settings",
       "/my-plans": "My Plans",
+      "/myproducts": "My Products",
 
       // Employees
       "/employeelist": "All Employees",
@@ -2537,7 +2538,7 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
         }
 
         const res = await axios.get(
-          `http://213.210.36.199:6098/api/clients/myplan/${clientId}?clientId=${clientId}`
+          `https://clientapi.timelyhealth.ai/api/clients/myplan/${clientId}?clientId=${clientId}`
         );
 
         const data = res.data;
@@ -2594,7 +2595,7 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
         {},
         { withCredentials: true }
       );
-    } catch (error) {}
+    } catch (error) { }
     localStorage.clear();
     navigate("/admin-login");
   };
@@ -2676,6 +2677,10 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
     { name: "OT Claims", path: "/ot-claims" },
   ];
 
+  const hrmsDashboardItem = [
+    { name: "Dashboard", path: "/dashboard", icon: <i className="ri-dashboard-line"></i> },
+  ];
+
   const adminNestedItems = [
     { name: "Payroll Dashboard", path: "/payroll-dashboard" },
     { name: "Payroll", path: "/payroll" },
@@ -2712,6 +2717,7 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
     { icon: <i className="ri-service-line"></i>, name: "Services", path: "/services" },
     { icon: <i className="ri-mail-open-line"></i>, name: "Letter Head", path: "/letterhead" },
     { icon: <i className="ri-settings-3-line"></i>, name: "Settings", path: "/op-settings" },
+    { icon: <i className="ri-apps-2-line"></i>, name: "My Products", path: "/myproducts" },
     { icon: <i className="ri-vip-crown-2-line"></i>, name: "My Plans", path: "/my-plans" },
     { icon: <i className="ri-logout-box-r-line"></i>, name: "Logout", action: handleLogout },
   ];
@@ -2742,21 +2748,21 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
       isCamp,
       subItems: isOpd
         ? opdSubItems.map((s) => ({
-            name: s.name,
-            path: s.path,
-            icon: s.icon,
-          }))
+          name: s.name,
+          path: s.path,
+          icon: s.icon,
+        }))
         : isHrms
-        ? [] // HRMS ke backend text subItems hide
-        : isHiring
-        ? [] // ✅ Hiring ke backend subItems hide — direct link pe navigate karega
-        : isCamp
-        ? [] // ✅ Camp ke subItems hide — direct click pe /camp navigate
-        : (Array.isArray(prod.subItems) ? prod.subItems : []).map((sub) => ({
-            name: sub,
-            path: null,
-            icon: null,
-          })),
+          ? [] // HRMS ke backend text subItems hide
+          : isHiring
+            ? [] // ✅ Hiring ke backend subItems hide — direct link pe navigate karega
+            : isCamp
+              ? [] // ✅ Camp ke subItems hide — direct click pe /camp navigate
+              : (Array.isArray(prod.subItems) ? prod.subItems : []).map((sub) => ({
+                name: sub,
+                path: null,
+                icon: null,
+              })),
       groupTitle: prod.groupTitle || "",
     };
   });
@@ -2800,10 +2806,42 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
   // ✅ Hiring section click → external link
   const HIRING_URL = "https://ingrainhire.ingrainsystems.com/client-login";
 
+
+    const handleHireClick = () => {
+    const userRole = localStorage.getItem("userRole");
+    let email = "";
+    let password = "";
+
+    if (userRole === "admin") {
+      email = localStorage.getItem("adminEmail") || "";
+      const userData = JSON.parse(localStorage.getItem("userData") || "{}");
+      password = userData.password || localStorage.getItem("adminPassword") || "";
+    } else if (userRole === "employee") {
+      const employeeData = JSON.parse(localStorage.getItem("employeeData") || "{}");
+      email = employeeData.email || localStorage.getItem("employeeEmail") || "";
+      password = employeeData.password || localStorage.getItem("employeePassword") || "";
+    }
+
+    if (!email || !password) {
+      alert("Please login first to access Hire.");
+      return;
+    }
+
+    const params = new URLSearchParams();
+    params.append("email", email);
+    params.append("password", password);
+    params.append("autoLogin", "true");
+    params.append("role", userRole || "employee");
+    params.append("clientLogin", "true");
+    params.append("skipOtp", "true");
+
+    window.open(`${HIRING_URL}?${params.toString()}`, "_blank");
+  };
+
   const handleSectionClick = (section) => {
     if (section.isHiring) {
-      // Hiring ko click karte hi direct navigate
-      window.open(HIRING_URL, "_blank", "noopener,noreferrer");
+      // ✅ Credentials ke saath Hire portal open karo
+      handleHireClick();
       if (isMobile) {
         setIsCollapsed(true);
       }
@@ -2812,7 +2850,6 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
       }
       return;
     }
-
     // ✅ Camp section click → navigate to /camp
     if (section.isCamp) {
       navigate("/camp");
@@ -2836,25 +2873,22 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
       <div className="mt-1">
         <div
           onClick={() => toggleNested(openKey)}
-          className={`group flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-all ${
-            isOpen
+          className={`group flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-all ${isOpen
               ? "bg-blue-50/70 text-[#175cd3]"
               : "text-gray-600 hover:bg-blue-50/60 hover:text-[#175cd3]"
-          }`}
+            }`}
         >
           <span
-            className={`text-[13px] ${
-              isOpen ? "text-[#175cd3]" : "text-gray-400 group-hover:text-[#175cd3]"
-            }`}
+            className={`text-[13px] ${isOpen ? "text-[#175cd3]" : "text-gray-400 group-hover:text-[#175cd3]"
+              }`}
           >
             {icon}
           </span>
           <span className="text-[13px] font-medium truncate">{title}</span>
           <span className="ml-auto text-gray-400">
             <i
-              className={`ri-arrow-down-s-line transition-transform duration-200 ${
-                isOpen ? "rotate-180" : ""
-              }`}
+              className={`ri-arrow-down-s-line transition-transform duration-200 ${isOpen ? "rotate-180" : ""
+                }`}
             ></i>
           </span>
         </div>
@@ -2867,25 +2901,22 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                 <div
                   key={idx}
                   onClick={() => handleSubItemClick(item)}
-                  className={`group flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-all ${
-                    active
+                  className={`group flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-all ${active
                       ? "bg-[#175cd3] text-white shadow-sm"
                       : "text-gray-500 hover:bg-blue-50/60 hover:text-[#175cd3]"
-                  }`}
+                    }`}
                 >
                   {item.icon ? (
                     <span
-                      className={`text-[13px] ${
-                        active ? "text-white" : "text-gray-400 group-hover:text-[#175cd3]"
-                      }`}
+                      className={`text-[13px] ${active ? "text-white" : "text-gray-400 group-hover:text-[#175cd3]"
+                        }`}
                     >
                       {item.icon}
                     </span>
                   ) : (
                     <span
-                      className={`w-1 h-1 rounded-full ${
-                        active ? "bg-white" : "bg-gray-300 group-hover:bg-[#175cd3]"
-                      }`}
+                      className={`w-1 h-1 rounded-full ${active ? "bg-white" : "bg-gray-300 group-hover:bg-[#175cd3]"
+                        }`}
                     ></span>
                   )}
                   <span className="text-[13px] font-normal truncate">
@@ -2935,15 +2966,14 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
         onMouseEnter={handleMouseEnterSidebar}
         onMouseLeave={handleMouseLeaveSidebar}
         className={`fixed top-0 left-0 h-full sidebar-glass text-white z-50 transition-all duration-500 border-r border-gray-100/50 shadow-2xl
-        ${
-          isMobile
+        ${isMobile
             ? isCollapsed
               ? "-translate-x-full w-52"
               : "translate-x-0 w-52"
             : isCollapsed
-            ? "w-14"
-            : "w-52"
-        }`}
+              ? "w-14"
+              : "w-52"
+          }`}
         style={{
           display: "flex",
           flexDirection: "column",
@@ -3018,23 +3048,21 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                         {/* Section header — ✅ highlight sirf Hiring par */}
                         <div
                           onClick={() => handleSectionClick(section)}
-                          className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer sidebar-item ${
-                            section.isHiring
+                          className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer sidebar-item ${section.isHiring
                               ? "hiring-gradient text-white shadow-md"
                               : isOpen
-                              ? "bg-blue-50/80 text-[#175cd3]"
-                              : "text-gray-600 hover:bg-blue-50/80 hover:text-[#175cd3]"
-                          }`}
+                                ? "bg-blue-50/80 text-[#175cd3]"
+                                : "text-gray-600 hover:bg-blue-50/80 hover:text-[#175cd3]"
+                            }`}
                           title={isCollapsed ? section.label : ""}
                         >
                           <span
-                            className={`text-base transition-all duration-200 ${
-                              section.isHiring
+                            className={`text-base transition-all duration-200 ${section.isHiring
                                 ? "text-white"
                                 : isOpen
-                                ? "text-[#175cd3]"
-                                : "text-gray-500 group-hover:text-[#175cd3] group-hover:scale-110"
-                            }`}
+                                  ? "text-[#175cd3]"
+                                  : "text-gray-500 group-hover:text-[#175cd3] group-hover:scale-110"
+                              }`}
                           >
                             {section.icon}
                           </span>
@@ -3042,29 +3070,26 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                           {!isCollapsed && (
                             <div className="flex items-center flex-1 min-w-0 gap-1.5">
                               <span
-                                className={`text-[14px] font-medium leading-tight truncate ${
-                                  section.isHiring
+                                className={`text-[14px] font-medium leading-tight truncate ${section.isHiring
                                     ? "text-white"
                                     : isOpen
-                                    ? "text-[#175cd3]"
-                                    : "text-gray-700"
-                                }`}
+                                      ? "text-[#175cd3]"
+                                      : "text-gray-700"
+                                  }`}
                               >
                                 {section.label}
                               </span>
                               {/* ✅ external-link icon sirf Hiring par; Camp par normal arrow */}
                               <span
-                                className={`ml-auto ${
-                                  section.isHiring ? "text-white" : "text-gray-400"
-                                }`}
+                                className={`ml-auto ${section.isHiring ? "text-white" : "text-gray-400"
+                                  }`}
                               >
                                 {section.isHiring ? (
                                   <i className="ri-external-link-line text-[13px]"></i>
                                 ) : (
                                   <i
-                                    className={`ri-arrow-down-s-line transition-transform duration-200 ${
-                                      isOpen ? "rotate-180" : ""
-                                    }`}
+                                    className={`ri-arrow-down-s-line transition-transform duration-200 ${isOpen ? "rotate-180" : ""
+                                      }`}
                                   ></i>
                                 )}
                               </span>
@@ -3087,29 +3112,26 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                                   <div
                                     key={sIdx}
                                     onClick={() => handleSubItemClick(sub)}
-                                    className={`group flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-all ${
-                                      subActive
+                                    className={`group flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-all ${subActive
                                         ? "bg-[#175cd3] text-white shadow-sm"
                                         : "text-gray-500 hover:bg-blue-50/60 hover:text-[#175cd3]"
-                                    }`}
+                                      }`}
                                   >
                                     {sub.icon ? (
                                       <span
-                                        className={`text-[13px] ${
-                                          subActive
+                                        className={`text-[13px] ${subActive
                                             ? "text-white"
                                             : "text-gray-400 group-hover:text-[#175cd3]"
-                                        }`}
+                                          }`}
                                       >
                                         {sub.icon}
                                       </span>
                                     ) : (
                                       <span
-                                        className={`w-1 h-1 rounded-full ${
-                                          subActive
+                                        className={`w-1 h-1 rounded-full ${subActive
                                             ? "bg-white"
                                             : "bg-gray-300 group-hover:bg-[#175cd3]"
-                                        }`}
+                                          }`}
                                       ></span>
                                     )}
                                     <span className="text-[13px] font-normal truncate">
@@ -3122,6 +3144,14 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                               {/* 👇 HRMS ke andar nested sub-sections — Admin sabse upar */}
                               {section.isHrms && (
                                 <>
+                                  {renderNestedBlock({
+                                    title: "Dashboard",
+                                    icon: <i className="ri-dashboard-line"></i>,
+                                    openKey: `${section.key}__hrmsDashboard`,
+                                    isOpen: !!openNested[`${section.key}__hrmsDashboard`],
+                                    items: hrmsDashboardItem,
+                                  })}
+
                                   {renderNestedBlock({
                                     title: "Admin",
                                     icon: <i className="ri-admin-line"></i>,
@@ -3189,38 +3219,35 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
                   <div className="my-2 border-t border-gray-100" />
 
                   {/* Common items: Settings, My Plans, Logout */}
-                  {flatElements
+                                    {flatElements
                     .filter((el) =>
-                      ["Settings", "My Plans", "Logout"].includes(el.name)
+                      ["Settings", "My Products", "My Plans", "Logout"].includes(el.name)
                     )
                     .map((item, idx) => (
                       <div
                         key={idx}
                         onClick={() => handleItemClick(item.path, item.action)}
-                        className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer sidebar-item ${
-                          isActive(item.path)
+                        className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer sidebar-item ${isActive(item.path)
                             ? "active-gradient text-white shadow-md"
                             : "text-gray-600 hover:bg-blue-50/80 hover:text-[#175cd3] hover:shadow-sm"
-                        }`}
+                          }`}
                         title={isCollapsed ? item.name : ""}
                       >
                         <span
-                          className={`text-base transition-all duration-200 ${
-                            isActive(item.path)
+                          className={`text-base transition-all duration-200 ${isActive(item.path)
                               ? "text-white"
                               : "text-gray-500 group-hover:text-[#175cd3] group-hover:scale-110"
-                          }`}
+                            }`}
                         >
                           {item.icon}
                         </span>
                         {!isCollapsed && (
                           <div className="flex items-center flex-1 min-w-0 gap-1.5">
                             <span
-                              className={`text-[15px] font-medium leading-tight truncate ${
-                                isActive(item.path)
+                              className={`text-[15px] font-medium leading-tight truncate ${isActive(item.path)
                                   ? "text-white"
                                   : "text-gray-700"
-                              }`}
+                                }`}
                             >
                               {item.name}
                             </span>
@@ -3244,28 +3271,25 @@ const Sidebar = ({ isMobile, onLinkClick, isCollapsed, setIsCollapsed }) => {
               <div
                 key={idx}
                 onClick={() => handleItemClick(item.path, item.action)}
-                className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer sidebar-item ${
-                  isActive(item.path)
+                className={`group flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer sidebar-item ${isActive(item.path)
                     ? "active-gradient text-white shadow-md"
                     : "text-gray-600 hover:bg-blue-50/80 hover:text-[#175cd3] hover:shadow-sm"
-                }`}
+                  }`}
                 title={isCollapsed ? item.name : ""}
               >
                 <span
-                  className={`text-base transition-all duration-200 ${
-                    isActive(item.path)
+                  className={`text-base transition-all duration-200 ${isActive(item.path)
                       ? "text-white"
                       : "text-gray-500 group-hover:text-[#175cd3] group-hover:scale-110"
-                  }`}
+                    }`}
                 >
                   {item.icon}
                 </span>
                 {!isCollapsed && (
                   <div className="flex items-center flex-1 min-w-0 gap-1.5">
                     <span
-                      className={`text-[15px] font-medium leading-tight truncate ${
-                        isActive(item.path) ? "text-white" : "text-gray-700"
-                      }`}
+                      className={`text-[15px] font-medium leading-tight truncate ${isActive(item.path) ? "text-white" : "text-gray-700"
+                        }`}
                     >
                       {item.name}
                     </span>

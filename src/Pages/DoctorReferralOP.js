@@ -252,7 +252,7 @@ const isDiscountAdjusted = (booking) => {
   return ["service", "pharmacy", "lab", "fees"].some((c) => (Number(booking[`${c}CommissionAmount`]) || 0) > 0);
 };
 
-const FILE_BASE = "http://213.210.36.199:6098";
+const FILE_BASE = "https://clientapi.timelyhealth.ai";
 const resolveQrSrc = (v) => {
   if (!v) return "";
   if (/^(data:|blob:|https?:)/i.test(v)) return v;

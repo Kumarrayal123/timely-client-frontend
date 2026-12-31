@@ -1256,7 +1256,7 @@
 //                     <FaCheck className="text-green-600" />
 //                     <div className="flex-1 min-w-0">
 //                       <p className="text-xs font-semibold text-gray-800 truncate">{panDocumentFileName || "PAN document uploaded"}</p>
-//                       <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `http://213.210.36.199:6098${panDocumentUrl}`}
+//                       <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `https://clientapi.timelyhealth.ai${panDocumentUrl}`}
 //                         target="_blank" rel="noreferrer" className="text-[10px] text-blue-600 underline">
 //                         View uploaded file
 //                       </a>
@@ -1307,7 +1307,7 @@
 //                     <FaCheck className="text-green-600" />
 //                     <div className="flex-1 min-w-0">
 //                       <p className="text-xs font-semibold text-gray-800 truncate">{aadharDocumentFileName || "Aadhaar document uploaded"}</p>
-//                       <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `http://213.210.36.199:6098${aadharDocumentUrl}`}
+//                       <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `https://clientapi.timelyhealth.ai${aadharDocumentUrl}`}
 //                         target="_blank" rel="noreferrer" className="text-[10px] text-blue-600 underline">
 //                         View uploaded file
 //                       </a>
@@ -2926,7 +2926,7 @@
 //                     <FaCheck className="text-emerald-600" />
 //                     <div className="flex-1 min-w-0">
 //                       <p className="text-xs font-bold text-slate-800 truncate">{panDocumentFileName || "PAN document uploaded"}</p>
-//                       <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `http://213.210.36.199:6098${panDocumentUrl}`}
+//                       <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `https://clientapi.timelyhealth.ai${panDocumentUrl}`}
 //                         target="_blank" rel="noreferrer" className="text-[10px] text-indigo-600 underline">
 //                         View uploaded file
 //                       </a>
@@ -2978,7 +2978,7 @@
 //                     <FaCheck className="text-emerald-600" />
 //                     <div className="flex-1 min-w-0">
 //                       <p className="text-xs font-bold text-slate-800 truncate">{aadharDocumentFileName || "Aadhaar document uploaded"}</p>
-//                       <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `http://213.210.36.199:6098${aadharDocumentUrl}`}
+//                       <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `https://clientapi.timelyhealth.ai${aadharDocumentUrl}`}
 //                         target="_blank" rel="noreferrer" className="text-[10px] text-indigo-600 underline">
 //                         View uploaded file
 //                       </a>
@@ -3280,10 +3280,6 @@
 //     </div>
 //   );
 // };
-
-// export default AddEmployeePage;
-
-
 import axios from "axios";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -3633,21 +3629,34 @@ const AddEmployeePage = () => {
     return (totalMinutes / 60).toFixed(1);
   };
 
-  useEffect(() => {
-    fetchDepartments();
-    fetchRoles();
-    fetchManagers();
-    fetchSelectedCandidates();
-  }, []);
+useEffect(() => {
+  fetchDepartments();
+  fetchRoles();
+  fetchManagers();
+  fetchLocations(); // page open hote hi locations (clientId localStorage se)
+}, []);
 
-  // clientId resolve hone ke baad hi location + shifts fetch karo
-  useEffect(() => {
-    if (clientId) {
-      fetchAllShifts();
-      fetchLocations();
-      fetchPlanUsage(clientId);
-    }
-  }, [clientId]);
+// clientId resolve hone ke baad hi selected candidates fetch karo
+useEffect(() => {
+  if (clientId) {
+    fetchSelectedCandidates();
+  }
+}, [clientId]);
+
+// clientId resolve hone ke baad locations fetch karo
+useEffect(() => {
+  if (clientId) {
+    fetchLocations();
+    fetchAllShifts();   // ✅ shift list fetch karo
+  }
+}, [clientId]);
+
+// clientId resolve hone ke baad plan + employee count fetch karo (top banner ke liye)
+useEffect(() => {
+  if (clientId) {
+    fetchPlanUsage(clientId);
+  }
+}, [clientId]);
 
   useEffect(() => {
     // Try all possible localStorage keys
@@ -3679,10 +3688,12 @@ const AddEmployeePage = () => {
     if (cid) setClientId(cid);
   }, []);
 
-  const fetchSelectedCandidates = async () => {
-    try {
-      setFetchingCandidates(true);
-      const response = await axios.get("https://ingrainhirebackend.ingrainsystems.com/api/applications/selected");
+const fetchSelectedCandidates = async () => {
+  try {
+    setFetchingCandidates(true);
+    const response = await axios.get(
+      `https://ingrainhirebackend.ingrainsystems.com/api/applications/selected/${clientId}`
+    );
       if (response.data.success) setSelectedCandidates(response.data.applications || []);
       else setSelectedCandidates([]);
     } catch (error) {
@@ -3699,15 +3710,14 @@ const AddEmployeePage = () => {
     const candidate = selectedCandidates.find(c => c._id === candidateId);
     if (!candidate) { setErrorMessage("Candidate not found"); return; }
 
-    const fullName = candidate.firstName && candidate.lastName
-      ? `${candidate.firstName} ${candidate.lastName}`.trim()
-      : candidate.name || candidate.fullName || "";
+const c = candidate.candidateId || candidate;
+const fullName = c.name || [candidate.firstName, candidate.lastName].filter(Boolean).join(" ").trim();
     const nameParts = fullName.trim().split(' ');
 
     setFirstName(nameParts[0] || "");
     setLastName(nameParts.slice(1).join(' ') || "");
-    setEmail(candidate.email || "");
-    setPhone(candidate.mobile || candidate.phone || "");
+setEmail(c.email || candidate.email || "");
+setPhone(c.phone || candidate.mobile || candidate.phone || "");
     if (candidate.gender) setGender(candidate.gender);
     if (candidate.address) setAddressLine1(candidate.address);
     if (candidate.currentLocation && !candidate.address) setAddressLine1(candidate.currentLocation);
@@ -3956,21 +3966,30 @@ const AddEmployeePage = () => {
       if (response.data.success) setRoles(response.data.data);
     } catch (error) { }
   };
-  const fetchLocations = async () => {
-    try {
-      if (!clientId) return;   // ✅ clientId ready hone tak wait
-      const res = await axios.get(`${API_BASE_URL}/location/alllocation/${clientId}`);
-      if (res.data?.locations) setLocations(res.data.locations);
-    } catch (err) { }
-  };
-  const fetchAllShifts = async () => {
-    try {
-      const res = await axios.get(`${API_BASE_URL}/shifts/master`, {
-        params: { clientId: clientId }
-      });
-      if (res.data?.success && Array.isArray(res.data.data)) setShiftList(res.data.data);
-    } catch (err) { setShiftList([]); }
-  };
+const fetchLocations = async () => {
+  try {
+    // same clientId used for get-employees (state, else straight from localStorage)
+    const cid = clientId || localStorage.getItem("clientId") || localStorage.getItem("client_id") || "";
+    console.log("📍 fetchLocations clientId:", cid);
+    if (!cid) return;
+    const res = await axios.get(`${API_BASE_URL}/location/alllocation/${cid}`);
+    if (res.data?.locations) setLocations(res.data.locations);
+  } catch (err) { 
+    console.error("❌ fetchLocations error:", err?.response?.status, err?.response?.data || err?.message);
+  }
+};
+const fetchAllShifts = async () => {
+  try {
+    const cid = localStorage.getItem("customClientId") 
+             || localStorage.getItem("clientCustomId") 
+             || clientId;
+    if (!cid) return;
+    const res = await axios.get(`${API_BASE_URL}/shifts/master`, {
+      params: { clientId: cid }
+    });
+    if (res.data?.success && Array.isArray(res.data.data)) setShiftList(res.data.data);
+  } catch (err) { setShiftList([]); }
+};
   const fetchManagers = async () => {
     try {
       const response = await axios.get(`${API_BASE_URL}/employees/get-employees`);
@@ -4247,6 +4266,7 @@ const AddEmployeePage = () => {
       const res = await axios.post(`${API_BASE_URL}/pricing/create-razorpay-order`, {
         pricingOrderId,
         increment: incrementCount,
+        pricePerEmployee: PRICE_PER_EMPLOYEE,
       });
 
       if (!res.data.success) throw new Error(res.data.message || "Order creation failed");
@@ -4837,7 +4857,7 @@ const AddEmployeePage = () => {
                     <FaCheck className="text-emerald-600" />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-slate-800 truncate">{panDocumentFileName || "PAN document uploaded"}</p>
-                      <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `http://213.210.36.199:6098${panDocumentUrl}`}
+                      <a href={panDocumentUrl.startsWith("http") ? panDocumentUrl : `https://clientapi.timelyhealth.ai${panDocumentUrl}`}
                         target="_blank" rel="noreferrer" className="text-[10px] text-indigo-600 underline">
                         View uploaded file
                       </a>
@@ -4889,7 +4909,7 @@ const AddEmployeePage = () => {
                     <FaCheck className="text-emerald-600" />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-slate-800 truncate">{aadharDocumentFileName || "Aadhaar document uploaded"}</p>
-                      <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `http://213.210.36.199:6098${aadharDocumentUrl}`}
+                      <a href={aadharDocumentUrl.startsWith("http") ? aadharDocumentUrl : `https://clientapi.timelyhealth.ai${aadharDocumentUrl}`}
                         target="_blank" rel="noreferrer" className="text-[10px] text-indigo-600 underline">
                         View uploaded file
                       </a>

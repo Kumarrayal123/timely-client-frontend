@@ -5,7 +5,7 @@ import { FaBuilding, FaNetworkWired, FaSync, FaCheck, FaClock, FaGlobe, FaServer
 import { FiCalendar, FiRefreshCw, FiInfo, FiAlertCircle, FiFilter, FiTrash2 } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 
-const API_BASE_URL = 'http://213.210.36.199:6098';
+const API_BASE_URL = 'https://clientapi.timelyhealth.ai';
 
 export default function CompanyIPManagement() {
   const [companyIPs, setCompanyIPs] = useState([]);

@@ -74,10 +74,10 @@ const downloadHtmlFile = (html, name) => {
 
 /* ---------- CUSTOM DOC API (prescription / bill PDF save) ---------- */
 
-// Backend base: http://213.210.36.199:6098/api/customdoc  (api util ka baseURL = .../api)
+// Backend base: https://clientapi.timelyhealth.ai/api/customdoc  (api util ka baseURL = .../api)
 const CUSTOMDOC_BASE = "/customdoc";
 const API_ORIGIN = String(
-  (api && api.defaults && api.defaults.baseURL) || "http://213.210.36.199:6098/api"
+  (api && api.defaults && api.defaults.baseURL) || "https://clientapi.timelyhealth.ai/api"
 ).replace(/\/api\/?$/, "");
 
 // DB me saved pdfPath (/uploads/...) ko full URL banao
@@ -1456,7 +1456,7 @@ function DesignPrescriptionPanel({
       let res;
       if (editingId) {
         const r = await fetch(
-          `http://213.210.36.199:6098/api/customdoc/update-prescriptions/${editingId}`,
+          `https://clientapi.timelyhealth.ai/api/customdoc/update-prescriptions/${editingId}`,
           {
             method: "PUT",
             headers: { "x-client-id": clientId },
@@ -1468,7 +1468,7 @@ function DesignPrescriptionPanel({
         res = { data };
       } else {
         const r = await fetch(
-          `http://213.210.36.199:6098/api/customdoc/custom-prescriptions/${encodeURIComponent(clientId)}`,
+          `https://clientapi.timelyhealth.ai/api/customdoc/custom-prescriptions/${encodeURIComponent(clientId)}`,
           {
             method: "POST",
             headers: { "x-client-id": clientId },
@@ -3211,7 +3211,7 @@ function BillSettingsPanel({ clientId }) {
     if (!window.confirm("Delete this bill?")) return;
     try {
       const res = await fetch(
-        `http://213.210.36.199:6098/api/customdoc/delete-bills/${id}`,
+        `https://clientapi.timelyhealth.ai/api/customdoc/delete-bills/${id}`,
         { method: "DELETE" }
       );
       if (!res.ok) throw new Error((await res.json()).message || "Delete failed");
@@ -3489,7 +3489,7 @@ function DesignBillPanel({
       let res;
       if (editingId) {
         const r = await fetch(
-          `http://213.210.36.199:6098/api/customdoc/update-bills/${editingId}`,
+          `https://clientapi.timelyhealth.ai/api/customdoc/update-bills/${editingId}`,
           {
             method: "PUT",
             headers: { "x-client-id": clientId },
@@ -3501,7 +3501,7 @@ function DesignBillPanel({
         res = { data };
       } else {
         const r = await fetch(
-          `http://213.210.36.199:6098/api/customdoc/custom-bills/${encodeURIComponent(clientId)}`,
+          `https://clientapi.timelyhealth.ai/api/customdoc/custom-bills/${encodeURIComponent(clientId)}`,
           {
             method: "POST",
             headers: { "x-client-id": clientId },

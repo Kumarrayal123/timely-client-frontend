@@ -29,7 +29,7 @@ const PartnersPage = () => {
   const [formErrors, setFormErrors] = useState({})
 
   // Your backend API endpoint
-  const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://213.210.36.199:6098/api'
+  const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://clientapi.timelyhealth.ai/api'
 
   const handleWhatsApp = () => {
     window.open(

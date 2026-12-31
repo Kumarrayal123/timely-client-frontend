@@ -40,7 +40,7 @@ if (searchTerm) params.append('search', searchTerm);
 if (clientId) params.append('clientId', clientId);
 
 const response = await axios.get(
-  `http://localhost:6098/api/events/company-by-employee?${params.toString()}`
+  `https://clientapi.timelyhealth.ai/api/events/company-by-employee?${params.toString()}`
 );
 
       if (response.data.success) {
